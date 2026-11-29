@@ -125,7 +125,7 @@ await sh("pkill -f gui.py; true");
 await gui.catch(() => {});
 
 // pip through the page's routes (PyPI over the real network).
-const pip = await vm.exec("sh", ["-c", "cd ~/work && python3 -m pip install -q art 2>&1 && python3 -c 'import art; print(art.text2art(\"hi\").strip().splitlines()[0])'"], { user: "user", signal: AbortSignal.timeout(180000) });
+const pip = await vm.exec("sh", ["-c", "cd ~/work && pip install -q art 2>&1 && python3 -c 'import art; print(art.text2art(\"hi\").strip().splitlines()[0])'"], { user: "user", signal: AbortSignal.timeout(180000) });
 check(pip.exitCode === 0 && pip.stdout.trim().length > 0, "pip installs a package from PyPI", pip.stdout.trim().split("\n").slice(-3).join(" | "));
 const where = { out: (await vm.exec("python3", ["-m", "pip", "list", "--user", "--format=json"], { user: "user" })).stdout };
 check(/"art"/.test(where.out), "it's in the user's packages", where.out);

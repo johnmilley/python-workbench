@@ -46,7 +46,10 @@ function ask(title: string, value = "", check?: (v: string) => string | null): P
 			const problem = check?.(v) ?? (v ? null : "Type a name.");
 			if (problem) { e.preventDefault(); msg.textContent = problem; }
 		};
+		// Enter submits with OK (Cancel is a plain button); Esc and Cancel close with no answer.
+		d.querySelector<HTMLButtonElement>('button[value="cancel"]')!.onclick = () => d.close("cancel");
 		d.onclose = () => resolve(d.returnValue === "ok" ? input.value.trim() : null);
+		d.returnValue = "";
 		d.showModal();
 		const dot = value.lastIndexOf(".");
 		input.setSelectionRange(0, dot > 0 ? dot : value.length);

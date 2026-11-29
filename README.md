@@ -16,8 +16,8 @@ to write, run, understand and debug programs.
 | Step | **F6**: runs the program with a recorder, then steps through it forward and back: the current line, the call stack with each function's variables (changes highlighted, lists drawn as cells), return values, and the output so far. |
 | Turtle | `import turtle` works and draws in the Turtle panel, animated (or Instant), and can be saved as an image. Same API as Python's turtle for what a first course uses. Programs that use tkinter, or keys, clicks and timers (`onkey`, `onclick`, `ontimer`, `RawTurtle` on a canvas…) get Python's own turtle in a real window instead. |
 | Program windows | `import tkinter` works: a program's windows float over the workbench with the whole screen to use, with real mouse and keyboard input, and a taskbar button each. |
-| Packages | Install from PyPI (or `pip install` in the Shell). Installed packages are remembered in the browser and put back on the next visit. |
-| Shell | A Linux terminal in the files' folder. |
+| Packages | Install from PyPI (or `pip install` in the Shell), in a few seconds: install and uninstall go through [uv](https://github.com/astral-sh/uv). Installed packages are remembered in the browser and put back on the next visit. |
+| Shell | A Linux terminal in the files' folder, with GNU coreutils, grep, sed and find, and their man pages (`man ls`). |
 | Python | The interactive interpreter. |
 
 Every tool is a window: move it by its title bar, resize it by its edges, double-click the title (or drag it to the top
@@ -29,7 +29,7 @@ Also: light and dark themes, separate text sizes for the editor and the terminal
 
 ## How it works
 
-- The page boots Alpine Linux from a prebuilt disk (41 MB download) with Python 3, ruff, pip and Tk,
+- The page boots Alpine Linux from a prebuilt disk (55 MB download) with Python 3, ruff, pip, uv and Tk,
   fresh on each visit, so updates never break a student's saved state.
 - Student files live in the page (IndexedDB) and are mirrored into the guest's `~/work` both
   ways (`guest/sync.py`): edits go in as you type; files programs or the shell change come back.
@@ -64,6 +64,8 @@ npm run serve         # http://localhost:8080
 
 - The only internet inside is PyPI, for pip. Packages that need compiling install only if PyPI has a
   musllinux aarch64 wheel (pure-Python packages always work).
-- Installed packages are put back after each page load (about 20 s; files come from the browser cache).
+- Installed packages are put back after each page load (a few seconds; files come from the browser cache).
+- No other internet: `apk add` and programs reaching other sites don't work (a browser page can't open network
+  connections itself; unkernel can use a Wisp relay for that, which this page doesn't set up).
 - Desktop browsers with JSPI: Chrome/Edge 137+, Firefox 153+, Safari 27+. Phones get a
   single-column layout but are not the target.

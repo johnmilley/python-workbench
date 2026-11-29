@@ -8,6 +8,8 @@ interface Pkg { name: string; version: string }
 const KEY = "pyide:packages";
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const SITE = "$(python3 -c 'import site; print(site.getusersitepackages())')";
+// What's in ~/.local, as pip list --user --format=json would say (pip itself takes seconds to start here).
+const LIST = "import importlib.metadata as m, json, site; print(json.dumps([{'name': d.name, 'version': d.version} for d in m.distributions(path=[site.getusersitepackages()])]))";
 
 export class Packages {
 	readonly el: HTMLElement;
@@ -64,7 +66,7 @@ export class Packages {
 		this.log.textContent = `${label}…`;
 		this.setBusy(true, `${label}…`);
 		try {
-			const r = await this.vm!.exec("python3", ["-m", "pip", ...args], { signal: AbortSignal.timeout(600_000) });
+			const r = await this.vm!.exec("pip", args, { signal: AbortSignal.timeout(600_000) });
 			const out = (r.stdout + r.stderr).trim();
 			this.log.className = "pkg-log " + (r.exitCode === 0 ? "ok" : "bad");
 			this.log.textContent = friendly(out, r.exitCode === 0) || (r.exitCode === 0 ? "Done." : `pip stopped with exit code ${r.exitCode}`);
@@ -82,7 +84,7 @@ export class Packages {
 	async install(spec: string) {
 		const names = spec.trim().replace(/^pip3?\s+install\s+/, "").split(/[\s,]+/).filter(Boolean);
 		if (!names.length || this.busy || !this.vm) return;
-		const { ok } = await this.pip(["install", "--user", "--progress-bar", "off", ...names], `Installing ${names.join(", ")}`);
+		const { ok } = await this.pip(["install", ...names], `Installing ${names.join(", ")}`);
 		if (ok) this.input.value = "";
 	}
 
@@ -94,7 +96,7 @@ export class Packages {
 	/** Read what's installed in ~/.local (after pip ran, here or in the Shell). */
 	async refresh() {
 		if (!this.vm) return;
-		const r = await this.vm.exec("python3", ["-m", "pip", "list", "--user", "--format=json", "--disable-pip-version-check"]);
+		const r = await this.vm.exec("python3", ["-c", LIST]);
 		if (r.exitCode !== 0) return;
 		this.pkgs = (JSON.parse(r.stdout || "[]") as Pkg[]).sort((a, b) => a.name.localeCompare(b.name));
 		this.save();
@@ -119,7 +121,7 @@ export class Packages {
 		if (!this.pkgs.length) { this.stamp = await this.siteStamp(); this.render(); return; }
 		const want = this.pkgs.map((p) => `${p.name}==${p.version}`);
 		this.setBusy(true, `Putting back your packages (${this.pkgs.map((p) => p.name).join(", ")})…`);
-		const r = await vm.exec("python3", ["-m", "pip", "install", "--user", "--no-deps", "-q", "--progress-bar", "off", ...want], { signal: AbortSignal.timeout(600_000) }).catch((e) => ({ exitCode: 1, stdout: "", stderr: String(e) }));
+		const r = await vm.exec("pip", ["install", "--no-deps", "-q", ...want], { signal: AbortSignal.timeout(600_000) }).catch((e) => ({ exitCode: 1, stdout: "", stderr: String(e) }));
 		if (r.exitCode !== 0) {
 			this.log.hidden = false;
 			this.log.className = "pkg-log bad";
@@ -135,13 +137,13 @@ export class Packages {
 	get installing() { return this.busy; }
 }
 
-/** pip's output, shortened, with a hint for the usual problems. */
+/** pip's (uv's) output, shortened, with a hint for the usual problems. */
 function friendly(out: string, ok: boolean): string {
-	const lines = out.split("\n").filter((l) => !/^\s*$|Defaulting to user installation|WARNING: The script|is installed in '|Consider adding this directory|NOTICE/.test(l));
-	if (ok) return lines.filter((l) => /^Successfully|already satisfied|Successfully uninstalled/.test(l)).slice(-3).join("\n") || lines.slice(-3).join("\n");
+	const lines = out.split("\n").filter((l) => !/^\s*$|Defaulting to user installation|WARNING: The script|is installed in '|Consider adding this directory|NOTICE|^(Resolved|Prepared|Audited|Bytecode compiled) /.test(l));
+	if (ok) return lines.filter((l) => /^Successfully|already satisfied|^Installed|^Uninstalled|^ [+-] /.test(l)).slice(-8).join("\n") || lines.slice(-3).join("\n") || "Done.";
 	let hint = "";
-	if (/No matching distribution found|Could not find a version/.test(out)) hint = "PyPI has no package by that name, or none for this Python. Check the spelling (pypi.org).";
-	else if (/Failed to build|subprocess-exited-with-error|error: command .* failed|Microsoft Visual|gcc/.test(out)) hint = "That package has parts in C that would have to be compiled here, and there's no compiler. It works only if PyPI has a ready-made build for this system (musllinux, aarch64).";
-	else if (/couldn't reach PyPI|Connection|Max retries|timed out/i.test(out)) hint = "PyPI couldn't be reached. Are you online?";
+	if (/No matching distribution found|Could not find a version|not found in the package registry|was not found in the provided package locations|no wheels with a matching/.test(out)) hint = "PyPI has no package by that name, or none for this Python and system. Check the spelling (pypi.org).";
+	else if (/Failed to build|subprocess-exited-with-error|error: command .* failed|Failed to download and build|build backend/.test(out)) hint = "That package has parts in C that would have to be compiled here, and there's no compiler. It works only if PyPI has a ready-made build for this system (musllinux, aarch64).";
+	else if (/couldn't reach PyPI|Connection|Max retries|timed out|error sending request/i.test(out)) hint = "PyPI couldn't be reached. Are you online?";
 	return (hint ? hint + "\n\n" : "") + lines.slice(-8).join("\n");
 }

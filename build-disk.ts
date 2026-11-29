@@ -42,7 +42,8 @@ async function sh(label: string, script: string, user = "root") {
 await sh("packages", `
 grep -q /community /etc/apk/repositories || { m=$(grep -m1 '/main$' /etc/apk/repositories); echo "\${m%/main}/community" >> /etc/apk/repositories; }
 apk update -q
-apk add -q --no-progress python3 ruff py3-pip python3-tkinter xwayland xwayland-satellite xkeyboard-config font-dejavu
+apk add -q --no-progress python3 ruff py3-pip python3-tkinter xwayland xwayland-satellite xkeyboard-config font-dejavu uv \
+	mandoc man-pages less coreutils findutils grep sed coreutils-doc findutils-doc grep-doc sed-doc less-doc mandoc-doc
 apk add -q --no-progress --virtual .build build-base   # for the libgallium stub; removed in "slim"
 python3 --version; ruff --version; pip --version`);
 
@@ -76,7 +77,7 @@ done
 rm -rf /usr/lib/dri /usr/lib/gbm /usr/lib/xorg/modules
 apk del -q .build
 find /usr/share/fonts -name '*.ttf' ! -name 'DejaVuSans.ttf' ! -name 'DejaVuSans-Bold.ttf' ! -name 'DejaVuSansMono.ttf' ! -name 'DejaVuSansMono-Bold.ttf' -delete
-rm -rf /usr/share/doc /usr/share/man /usr/share/locale /usr/include /usr/share/hwdata
+rm -rf /usr/share/doc /usr/share/locale /usr/include /usr/share/hwdata
 # Everything tkinter on Xwayland loads must still have its libraries.
 missing=$(for f in /usr/bin/Xwayland /usr/bin/xwayland-satellite /usr/lib/libtk8.6.so /usr/lib/python3*/lib-dynload/_tkinter*.so; do ldd "$f" 2>&1 | grep 'not found' | grep -v 'symbol not found' | sed "s|^|$f: |"; done | sort -u)
 # ...and every symbol (a Python extension's Py* symbols come from python3 itself, so only the rest).
@@ -91,10 +92,15 @@ for f in run.py pytrace.py sync.py idechoose.py; do install -m 644 /host/guest/$
 # the program needs Tk (guest/idechoose.py).
 mkdir -p /opt/ide/lite && install -m 644 /host/guest/turtle.py /opt/ide/lite/turtle.py
 install -m 755 /host/guest/ide-desktop.sh /usr/local/bin/ide-desktop
+# pip install/uninstall through uv (guest/pip.sh); python3 -m pip is still pip.
+install -m 755 /host/guest/pip.sh /usr/local/bin/pip
+ln -sf pip /usr/local/bin/pip3
 install -m 755 /host/build/wlandr /usr/local/bin/wlandr
 lib=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["stdlib"])')
 rm -rf "$lib/idlelib" "$lib/ensurepip" "$lib/test" "$lib/tkinter/test" "$lib/turtledemo"
 python3 -m compileall -q /opt/ide
+rm -rf /usr/share/man/man2 /usr/share/man/man3 /usr/share/man/man3type /usr/share/man/man3const /usr/share/man/man2type   # C programming pages
+makewhatis /usr/share/man 2>/dev/null || true   # man -k / apropos
 # pip: packages come from PyPI through the page (site/src/net.ts): the index at http://pypi.lab,
 # its file links rewritten to http://files.lab, so no TLS inside. Installs go to ~/.local.
 rm -f "$lib"/EXTERNALLY-MANAGED
@@ -113,7 +119,7 @@ cat > /etc/profile.d/zz-ide.sh <<'EOF'
 alias python=python3
 export DISPLAY=:0
 EOF
-python3 -c 'import turtle, tkinter; print("turtle:", turtle.__file__, "tk", tkinter.TkVersion)'`);
+python3 -c 'import turtle, tkinter; print("turtle:", turtle.__file__, "tk", tkinter.TkVersion)'; command -v pip; uv --version; man -w ls printf`);
 
 await sh("tidy", `
 rm -rf /var/cache/apk/* /root/.cache /tmp/*
