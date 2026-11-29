@@ -1,0 +1,9 @@
+import { defineConfig } from "vite";
+
+// The site lives in site/; base "./" so it works from any sub-path (GitHub Pages).
+export default defineConfig({
+	root: "site",
+	base: "./",
+	optimizeDeps: { exclude: ["unkernel"] },
+	build: { outDir: "../dist", emptyOutDir: true, target: "es2023", chunkSizeWarningLimit: 3000 },
+});

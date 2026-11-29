@@ -1,0 +1,37 @@
+{
+  "name": "python-ide",
+  "private": true,
+  "type": "module",
+  "description": "A Python IDE for a first programming course: real Python 3 on Linux, in the browser",
+  "scripts": {
+    "prepare-inputs": "node scripts/prepare.mjs",
+    "disk": "deno run -A build-disk.ts",
+    "build:all": "npm run prepare-inputs && npm run disk && npm run build",
+    "dev": "vite",
+    "build": "vite build",
+    "serve": "node serve.mjs",
+    "typecheck": "tsc -p .",
+    "test": "deno run -A test/guest.test.ts"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/geist-mono": "^5.3.0",
+    "@lezer/highlight": "^1.2.5",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "codemirror": "^6.0.2",
+    "unkernel": "0.2.0-261128-df6d726"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

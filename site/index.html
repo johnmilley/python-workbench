@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+	<title>Python Workbench</title>
+	<meta name="description" content="A Python workbench for your first programming course: real Python 3 on Linux, in your browser.">
+	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233a6ff7'/%3E%3Cpath d='M9 11l5 5-5 5' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M16 22h7' stroke='%23ffd84d' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+	<header id="top">
+		<span class="logo" title="Python Workbench"><svg width="22" height="22" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#3a6ff7"/><path d="M9 11l5 5-5 5" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 22h7" stroke="#ffd84d" stroke-width="3" stroke-linecap="round"/></svg><b>Python Workbench</b></span>
+		<button id="run" class="btn run" disabled title="Run the file (F5 or Ctrl+Enter)"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z" fill="currentColor"/></svg><span>Run</span></button>
+		<button id="stop" class="btn stop" disabled title="Stop the program (Shift+F5)"><svg width="12" height="12" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg><span>Stop</span></button>
+		<button id="step" class="btn" disabled title="Run it with the recorder on, then step through it line by line (F6)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v14M10 12h9M15 7l5 5-5 5"/></svg><span>Step</span></button>
+		<span class="sep"></span>
+		<button id="format" class="btn ghost" disabled title="Tidy the code's spacing and layout (Shift+Alt+F)">Format</button>
+		<span id="target" class="target"></span>
+		<span class="spacer"></span>
+		<span id="status"><span class="dot"></span><span class="txt">Starting Python…</span></span>
+		<button id="smaller" class="btn ghost icon" title="Smaller text">A−</button>
+		<button id="bigger" class="btn ghost icon" title="Bigger text">A+</button>
+		<button id="theme" class="btn ghost icon" title="Light or dark"></button>
+		<button id="side-toggle" class="btn ghost icon" title="Show or hide the side panel">◨</button>
+	</header>
+	<div id="main">
+		<aside id="files">
+			<div class="phead">
+				<span>Files</span>
+				<span class="spacer"></span>
+				<button id="new-file" class="btn ghost icon" title="New file">＋</button>
+				<button id="new-folder" class="btn ghost icon" title="New folder">
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg></button>
+				<button id="upload" class="btn ghost icon" title="Upload files">
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></button>
+				<button id="download-all" class="btn ghost icon" title="Download everything (.zip)">
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg></button>
+				<input id="upload-input" type="file" multiple hidden>
+			</div>
+			<div id="tree" role="tree"></div>
+			<p class="files-note">Saved in this browser as you type.</p>
+		</aside>
+		<div id="split-files" class="split v"></div>
+		<section id="center">
+			<div id="tabs"></div>
+			<div id="editor"></div>
+			<div id="error-card" hidden></div>
+			<div id="split-bottom" class="split h"></div>
+			<div id="bottom">
+				<div class="ptabs">
+					<button data-term="output" class="ptab active">Output</button>
+					<button data-term="shell" class="ptab">Shell</button>
+					<button data-term="python" class="ptab">Python</button>
+					<span class="spacer"></span>
+					<button id="clear-output" class="btn ghost small" title="Clear the Output">Clear</button>
+				</div>
+				<div id="terms"></div>
+			</div>
+		</section>
+		<div id="split-side" class="split v"></div>
+		<aside id="side">
+			<div class="ptabs">
+				<button data-side="turtle" class="ptab">Turtle</button>
+				<button data-side="step" class="ptab">Step</button>
+				<button data-side="help" class="ptab active">Help</button>
+				<span class="spacer"></span>
+				<span class="turtle-tools">
+					<label class="check" title="Draw at once instead of animating"><input id="turtle-instant" type="checkbox"> Instant</label>
+					<button id="turtle-save" class="btn ghost small" title="Save the drawing as an image">Save</button>
+				</span>
+			</div>
+			<div id="side-body"></div>
+		</aside>
+	</div>
+	<template id="help-tpl">
+		<div class="help pane">
+			<h3>Running</h3>
+			<table>
+				<tr><td><kbd>F5</kbd> or <kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Run the file you're editing. Its output appears in <b>Output</b>, and you can type there when it asks for input.</td></tr>
+				<tr><td><kbd>Shift</kbd>+<kbd>F5</kbd></td><td>Stop it (or <kbd>Ctrl</kbd>+<kbd>C</kbd> in Output).</td></tr>
+				<tr><td><kbd>F6</kbd></td><td><b>Step</b>: run with a recorder, then go through it line by line and watch the variables.</td></tr>
+			</table>
+			<h3>Tools</h3>
+			<table>
+				<tr><td>Checker</td><td>Problems are underlined as you type: names that don't exist, imports you don't use, syntax mistakes. Hover over one to read it.</td></tr>
+				<tr><td>Error helper</td><td>When a program crashes, the line turns red and a card explains the error in plain English.</td></tr>
+				<tr><td>Format</td><td><kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> tidies spacing and layout the standard Python way.</td></tr>
+				<tr><td>Turtle</td><td><code>import turtle</code> draws in the Turtle tab.</td></tr>
+				<tr><td>Shell</td><td>A Linux terminal in your files' folder: <code>ls</code>, <code>python3 main.py</code>, <code>cat data.txt</code>…</td></tr>
+				<tr><td>Python</td><td>The interactive interpreter: try one line at a time.</td></tr>
+			</table>
+			<h3>Editing</h3>
+			<table>
+				<tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Indent / unindent (4 spaces)</td></tr>
+				<tr><td><kbd>Ctrl</kbd>+<kbd>/</kbd></td><td>Comment or uncomment lines</td></tr>
+				<tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo / redo</td></tr>
+				<tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Find and replace</td></tr>
+				<tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td><td>Suggest names</td></tr>
+			</table>
+			<h3>Your files</h3>
+			<p>Files are kept in this browser on this device, and saved as you type. Use <b>Download</b> (⤓ in Files) to take them elsewhere or hand them in. Programs can read and write files next to them: they show up in Files.</p>
+			<p class="small">Real Python <span id="py-version"></span> on Linux, running on your device with <a href="https://github.com/pithings/unkernel" target="_blank" rel="noopener">unkernel</a>. Standard library only; no internet.</p>
+		</div>
+	</template>
+	<dialog id="ask"><form method="dialog"><h3></h3><input class="field" spellcheck="false" autocomplete="off"><p class="msg"></p><div class="row"><button value="cancel" class="btn">Cancel</button><button value="ok" class="btn primary">OK</button></div></form></dialog>
+	<div id="toast" role="status" hidden></div>
+	<script type="module" src="./src/main.ts"></script>
+</body>
+</html>
