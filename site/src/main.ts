@@ -9,6 +9,7 @@ import { Editor } from "./editor.ts";
 import { Terminals, type TabId } from "./terminals.ts";
 import { TurtleCanvas } from "./turtle.ts";
 import { Desktop } from "./desktop.ts";
+import { WindowManager } from "./wm.ts";
 import { Packages } from "./packages.ts";
 import { pypiRoutes } from "./net.ts";
 import { Stepper, type Trace } from "./stepper.ts";
@@ -19,7 +20,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const WORK = "/home/user/work";
 const TURTLE_PORT = 7100;
-const prefs = JSON.parse(localStorage.getItem("pyide:prefs") ?? "{}") as { theme?: string; size?: number; open?: string[]; active?: string; side?: boolean; files?: number; sideW?: number; bottom?: number; expanded?: string[] };
+const prefs = JSON.parse(localStorage.getItem("pyide:prefs") ?? "{}") as { theme?: string; size?: number; termSize?: number; open?: string[]; active?: string; expanded?: string[] };
 const savePrefs = () => localStorage.setItem("pyide:prefs", JSON.stringify(prefs));
 
 // ---- toast and dialogs ---------------------------------------------------------------
@@ -63,73 +64,48 @@ function applyTheme() {
 $("theme").onclick = () => { prefs.theme = isLight() ? "dark" : "light"; savePrefs(); applyTheme(); };
 systemLight.addEventListener("change", () => { if (!prefs.theme) applyTheme(); });
 function applySize() {
-	const px = prefs.size ?? 14;
-	document.documentElement.style.setProperty("--code-size", px + "px");
-	terms?.setFontSize(px - 1);
+	document.documentElement.style.setProperty("--code-size", (prefs.size ?? 14) + "px");
+	terms?.setFontSize(prefs.termSize ?? 13);
 }
-$("bigger").onclick = () => { prefs.size = Math.min(26, (prefs.size ?? 14) + 1); savePrefs(); applySize(); };
-$("smaller").onclick = () => { prefs.size = Math.max(10, (prefs.size ?? 14) - 1); savePrefs(); applySize(); };
+const sizer = (key: "size" | "termSize", def: number, d: number) => () => { prefs[key] = Math.max(9, Math.min(28, (prefs[key] ?? def) + d)); savePrefs(); applySize(); };
+$("bigger").onclick = sizer("size", 14, 1);
+$("smaller").onclick = sizer("size", 14, -1);
+$("term-bigger").onclick = sizer("termSize", 13, 1);
+$("term-smaller").onclick = sizer("termSize", 13, -1);
 
-// ---- panels: layout, splitters, side tabs ---------------------------------------------------
-const main = $("main");
-function layout() {
-	main.classList.toggle("no-side", prefs.side === false);
-	main.style.setProperty("--files-w", (prefs.files ?? 220) + "px");
-	main.style.setProperty("--side-w", (prefs.sideW ?? 380) + "px");
-	$("bottom").style.height = (prefs.bottom ?? 34) + "%";
-	requestAnimationFrame(() => terms.fit());
-}
-$("side-toggle").onclick = () => {
-	if (innerWidth <= 900) { main.classList.toggle("files-open"); return; }
-	prefs.side = prefs.side === false; savePrefs(); layout();
-};
-function drag(el: HTMLElement, move: (e: PointerEvent) => void) {
-	el.addEventListener("pointerdown", (e) => {
-		e.preventDefault();
-		el.setPointerCapture(e.pointerId);
-		el.classList.add("dragging");
-		const mv = (ev: PointerEvent) => { move(ev); layout(); };
-		const up = () => { el.classList.remove("dragging"); el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); savePrefs(); };
-		el.addEventListener("pointermove", mv);
-		el.addEventListener("pointerup", up);
-	});
-}
-drag($("split-files"), (e) => { prefs.files = Math.min(480, Math.max(140, e.clientX)); });
-drag($("split-side"), (e) => { prefs.sideW = Math.min(innerWidth * 0.6, Math.max(240, innerWidth - e.clientX)); });
-drag($("split-bottom"), (e) => {
-	const r = $("center").getBoundingClientRect();
-	prefs.bottom = Math.min(85, Math.max(12, ((r.bottom - e.clientY) / r.height) * 100));
-});
-
+// ---- the windows ----------------------------------------------------------------------------
 const turtle = new TurtleCanvas();
 const stepper = new Stepper();
 const helpPane = ($<HTMLTemplateElement>("help-tpl").content.firstElementChild as HTMLElement).cloneNode(true) as HTMLElement;
-const desktop = new Desktop();
 const packages = new Packages();
-const sidePanes: Record<string, HTMLElement> = { turtle: turtle.el, windows: desktop.el, step: stepper.el, packages: packages.el, help: helpPane };
-$("side-body").append(turtle.el, desktop.el, stepper.el, packages.el, helpPane);
-let sideTab = "help";
-function showSide(tab: string) {
-	sideTab = tab;
-	for (const [k, el] of Object.entries(sidePanes)) el.hidden = k !== tab;
-	document.querySelectorAll<HTMLElement>("[data-side]").forEach((b) => b.classList.toggle("active", b.dataset.side === tab));
-	$("side").classList.toggle("turtle-on", tab === "turtle");
-	if (prefs.side === false) { prefs.side = true; savePrefs(); layout(); }
-}
-document.querySelectorAll<HTMLElement>("[data-side]").forEach((b) => (b.onclick = () => showSide(b.dataset.side!)));
+const wm = new WindowManager($("desk"), $("tasks"));
+const ICON = {
+	files: `<svg width="13" height="13" viewBox="0 0 16 16"><path d="M1.5 4a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.5h5.5a1.5 1.5 0 0 1 1.5 1.5v6.5a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>`,
+	editor: `<svg width="13" height="13" viewBox="0 0 16 16"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+	terminal: `<svg width="13" height="13" viewBox="0 0 16 16"><path d="M3 4.5l3.5 3.5L3 11.5M8.5 12h4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+	turtle: `<svg width="13" height="13" viewBox="0 0 16 16"><ellipse cx="8" cy="8.5" rx="4" ry="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="2.6" r="1.4" fill="currentColor"/><path d="M3.5 5.5l-1.5-1M12.5 5.5l1.5-1M3.5 12l-1.5 1M12.5 12l1.5 1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+	step: `<svg width="13" height="13" viewBox="0 0 16 16"><path d="M3 3v10M6.5 8h7M10.5 4.5L14 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+	packages: `<svg width="13" height="13" viewBox="0 0 16 16"><path d="M8 1.5l6 3v7l-6 3-6-3v-7zM2 4.5l6 3 6-3M8 7.5v7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>`,
+	help: `<svg width="13" height="13" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.2 6.3a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".9" fill="currentColor"/></svg>`,
+};
+// The starting arrangement: files | editor over terminal | a tool column.
+const SIDE = { x: 0.69, y: 0, w: 0.31, h: 1 };
+wm.add("files", "Files", $("files"), { x: 0, y: 0, w: 0.17, h: 1 }, { tools: $("files-tools"), icon: ICON.files });
+wm.add("editor", "Editor", $("center"), { x: 0.17, y: 0, w: 0.52, h: 0.64 }, { tools: $("editor-tools"), icon: ICON.editor });
+wm.add("terminal", "Terminal", $("bottom"), { x: 0.17, y: 0.64, w: 0.52, h: 0.36 }, { tools: $("term-tools"), icon: ICON.terminal });
+wm.add("turtle", "Turtle", turtle.el, SIDE, { open: false, tools: $("turtle-tools"), icon: ICON.turtle });
+wm.add("step", "Step", stepper.el, SIDE, { open: false, icon: ICON.step });
+wm.add("packages", "Packages", packages.el, SIDE, { open: false, icon: ICON.packages });
+wm.add("help", "Help", helpPane, SIDE, { icon: ICON.help });
+$("arrange").onclick = () => wm.arrange();
+// A phone shows one window at a time: start with the code.
+const phone = matchMedia("(max-width: 760px)");
+if (phone.matches) wm.show("editor");
 $<HTMLInputElement>("turtle-instant").onchange = (e) => turtle.setInstant((e.target as HTMLInputElement).checked);
 $("turtle-save").onclick = () => { const a = document.createElement("a"); a.href = turtle.png(); a.download = "turtle.png"; a.click(); };
-turtle.onStart = () => showSide("turtle");
-// A program opened a window (tkinter): show it, and make the panel wide enough for it.
-desktop.onOpen = () => {
-	showSide("windows");
-	setTimeout(() => {
-		const need = desktop.extent().width + 16;
-		const have = $("side").getBoundingClientRect().width;
-		if (need > have) { prefs.sideW = Math.min(innerWidth * 0.6, need); savePrefs(); layout(); }
-	}, 600);
-};
-desktop.onCount = (n) => { $("windows-count").textContent = n ? String(n) : ""; };
+turtle.onStart = () => wm.show("turtle");
+// Programs' own windows (tkinter) float over everything, with the whole desk to use.
+const desktop = new Desktop($("programs"), $("prog-tasks"));
 packages.onBusy = (busy) => { if (busy) $("status").querySelector(".txt")!.textContent = "Installing packages…"; else setRunning(running); };
 
 // ---- terminals --------------------------------------------------------------------------------
@@ -168,7 +144,7 @@ function openFile(path: string) {
 	editor.open(path, ws.text(path));
 	prefs.open = open; prefs.active = path; savePrefs();
 	renderTabs(); renderTree(); updateTarget();
-	if (innerWidth <= 900) main.classList.remove("files-open");
+	if (phone.matches && wm.top() === "files") wm.show("editor");
 }
 function closeFile(path: string) {
 	flushEditor();
@@ -433,6 +409,7 @@ async function startRun(mode: "run" | "step") {
 	stoppedByUser = false;
 	terms.clearOutput();
 	terms.show("output");
+	if (!wm.isOpen("terminal") || phone.matches) wm.show("terminal");
 	terms.print(`\x1b[2m${mode === "step" ? "Recording" : "Running"} ${path}\x1b[0m\r\n`);
 	const abs = `${WORK}/${path}`;
 	const dir = abs.slice(0, abs.lastIndexOf("/"));
@@ -459,7 +436,7 @@ async function finishRun(pty: Pty, mode: "run" | "step") {
 		try {
 			const trace = JSON.parse(tr.stdout) as Trace;
 			stepper.load(trace);
-			showSide("step");
+			wm.show("step");
 			if (trace.error && !stoppedByUser) showError({ ...trace.error });
 		} catch { toast("The recording couldn't be read."); }
 	} else if (code !== 0 && !stoppedByUser) {
@@ -574,8 +551,6 @@ async function boot() {
 // ---- start -------------------------------------------------------------------------------------------------
 applyTheme();
 applySize();
-layout();
-showSide("help");
 await ws.load();
 open = (prefs.open ?? []).filter((p) => ws.has(p));
 const first = prefs.active && ws.has(prefs.active) ? prefs.active : open[0] ?? ws.paths().find((p) => p.endsWith(".py"));

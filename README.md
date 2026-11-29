@@ -15,12 +15,17 @@ to write, run, understand and debug programs.
 | Format | **Shift+Alt+F**: ruff format (the standard Python style). |
 | Step | **F6**: runs the program with a recorder, then steps through it forward and back: the current line, the call stack with each function's variables (changes highlighted, lists drawn as cells), return values, and the output so far. |
 | Turtle | `import turtle` works and draws in the Turtle panel, animated (or Instant), and can be saved as an image. Same API as Python's turtle for what a first course uses. Programs that use tkinter, or keys, clicks and timers (`onkey`, `onclick`, `ontimer`, `RawTurtle` on a canvas…) get Python's own turtle in a real window instead. |
-| Windows | `import tkinter` works: a program's windows open in the Windows panel, with real mouse and keyboard input. |
+| Program windows | `import tkinter` works: a program's windows float over the workbench with the whole screen to use, with real mouse and keyboard input, and a taskbar button each. |
 | Packages | Install from PyPI (or `pip install` in the Shell). Installed packages are remembered in the browser and put back on the next visit. |
 | Shell | A Linux terminal in the files' folder. |
 | Python | The interactive interpreter. |
 
-Also: light and dark themes, text size, resizable panels.
+Every tool is a window: move it by its title bar, resize it by its edges, double-click the title (or drag it to the top
+edge) to fill the screen, drag it to the left or right edge to fill that half. The taskbar shows and hides them, and
+**Arrange** puts them back. The arrangement is kept in the browser. On a phone each window fills the screen and the
+taskbar switches between them.
+
+Also: light and dark themes, separate text sizes for the editor and the terminals.
 
 ## How it works
 
@@ -35,7 +40,7 @@ Also: light and dark themes, text size, resizable panels.
 - ruff runs in the guest on the editor's text for the checker and Format.
 - tkinter: Tk draws to Xwayland (through xwayland-satellite) in the guest; [wland](https://github.com/pithings/wland)'s relay
   (`guest/ide-desktop.sh`) sends the windows to the page over vsock, and the page composites them in the
-  Windows panel, reading pixels from guest memory. `guest/idechoose.py` decides per Run whether turtle
+  layer over the whole desk, reading pixels from guest memory. `guest/idechoose.py` decides per Run whether turtle
   draws in the panel or uses Python's own on Tk. Mesa's libgallium is replaced by a symbol stub (Tk draws
   in software), which keeps LLVM off the disk.
 - pip: `/etc/pip.conf` points at `http://pypi.lab/simple/`; the page answers by fetching from pypi.org

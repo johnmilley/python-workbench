@@ -16,6 +16,9 @@ export const LIGHT: ITheme = {
 	brightBlack: "#57606a", brightRed: "#a40e26", brightGreen: "#1a7f37", brightYellow: "#7d4e00", brightBlue: "#0969da", brightMagenta: "#a475f9", brightCyan: "#3192aa", brightWhite: "#8c959f",
 };
 
+// xterm measures the font on a canvas, which can't read CSS variables: name it.
+const MONO = '"Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+
 export type TabId = "output" | "shell" | "python";
 
 interface View { term: Terminal; fit: FitAddon; host: HTMLElement; pty?: Pty; starting?: Promise<void> }
@@ -34,7 +37,7 @@ export class Terminals {
 
 	constructor(private body: HTMLElement) {
 		const make = (): View => {
-			const term = new Terminal({ fontFamily: "var(--font-mono), monospace", fontSize: this.fontSize, lineHeight: 1.2, cursorBlink: true, scrollback: 5000, theme: this.theme, convertEol: false });
+			const term = new Terminal({ fontFamily: MONO, fontSize: this.fontSize, lineHeight: 1.2, cursorBlink: true, scrollback: 5000, theme: this.theme, convertEol: false });
 			const fit = new FitAddon();
 			term.loadAddon(fit);
 			const host = document.createElement("div");
@@ -49,6 +52,11 @@ export class Terminals {
 		this.views.output.term.onData((d) => { if (this.run) this.run.write(d).catch(() => {}); });
 		this.views.output.term.onResize(({ cols, rows }) => { try { this.run?.resize(cols, rows); } catch { /* ended */ } });
 		new ResizeObserver(() => this.fit()).observe(body);
+		// Measure again once the web font has loaded (it may not have, the first time).
+		void document.fonts.load(`${this.fontSize}px "Geist Mono Variable"`).then(() => {
+			for (const v of Object.values(this.views)) { v.term.options.fontFamily = "monospace"; v.term.options.fontFamily = MONO; }
+			this.fit();
+		});
 		this.show("output");
 	}
 
