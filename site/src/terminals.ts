@@ -69,7 +69,7 @@ export class Terminals {
 		if (!this.vm || v.pty || v.starting) return v.starting ?? Promise.resolve();
 		v.starting = (async () => {
 			this.fitView(v);
-			const opts = { cols: v.term.cols, rows: v.term.rows, cwd: "/home/user/work", env: { PYTHONSTARTUP: "", TERM: "xterm-256color" } };
+			const opts = { cols: v.term.cols, rows: v.term.rows, cwd: "/home/user/work", env: { PYTHONSTARTUP: "", TERM: "xterm-256color", DISPLAY: ":0" } };
 			const pty = tab === "shell" ? await this.vm!.spawn(undefined, [], opts) : await this.vm!.spawn("python3", [], opts);
 			v.pty = pty;
 			const dispose = v.term.onData((d) => { pty.write(d).catch(() => {}); if (d.includes("\r")) this.onActivity(); });

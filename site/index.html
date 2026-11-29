@@ -61,7 +61,9 @@
 		<aside id="side">
 			<div class="ptabs">
 				<button data-side="turtle" class="ptab">Turtle</button>
+				<button data-side="windows" class="ptab" title="Windows your program opens (tkinter)">Windows<span id="windows-count" class="count"></span></button>
 				<button data-side="step" class="ptab">Step</button>
+				<button data-side="packages" class="ptab" title="Install packages from PyPI">Packages</button>
 				<button data-side="help" class="ptab active">Help</button>
 				<span class="spacer"></span>
 				<span class="turtle-tools">
@@ -85,7 +87,9 @@
 				<tr><td>Checker</td><td>Problems are underlined as you type: names that don't exist, imports you don't use, syntax mistakes. Hover over one to read it.</td></tr>
 				<tr><td>Error helper</td><td>When a program crashes, the line turns red and a card explains the error in plain English.</td></tr>
 				<tr><td>Format</td><td><kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> tidies spacing and layout the standard Python way.</td></tr>
-				<tr><td>Turtle</td><td><code>import turtle</code> draws in the Turtle tab.</td></tr>
+				<tr><td>Turtle</td><td><code>import turtle</code> draws in the Turtle tab. Programs that use tkinter, keys or clicks get Python's own turtle in a window instead.</td></tr>
+				<tr><td>Windows</td><td><code>import tkinter</code> works: your program's windows open in the Windows tab. Drag one by its title bar.</td></tr>
+				<tr><td>Packages</td><td>Install packages from PyPI (or type <code>pip install requests</code> in the Shell). They're put back each time you open the page.</td></tr>
 				<tr><td>Shell</td><td>A Linux terminal in your files' folder: <code>ls</code>, <code>python3 main.py</code>, <code>cat data.txt</code>…</td></tr>
 				<tr><td>Python</td><td>The interactive interpreter: try one line at a time.</td></tr>
 			</table>
@@ -99,7 +103,7 @@
 			</table>
 			<h3>Your files</h3>
 			<p>Files are kept in this browser on this device, and saved as you type. Use <b>Download</b> (⤓ in Files) to take them elsewhere or hand them in. Programs can read and write files next to them: they show up in Files.</p>
-			<p class="small">Real Python <span id="py-version"></span> on Linux, running on your device with <a href="https://github.com/pithings/unkernel" target="_blank" rel="noopener">unkernel</a>. Standard library only; no internet.</p>
+			<p class="small">Real Python <span id="py-version"></span> on Linux, running on your device with <a href="https://github.com/pithings/unkernel" target="_blank" rel="noopener">unkernel</a>. Packages come from PyPI; programs have no other internet.</p>
 		</div>
 	</template>
 	<dialog id="ask"><form method="dialog"><h3></h3><input class="field" spellcheck="false" autocomplete="off"><p class="msg"></p><div class="row"><button value="cancel" class="btn">Cancel</button><button value="ok" class="btn primary">OK</button></div></form></dialog>

@@ -151,6 +151,8 @@ sys.stderr = Tee(sys.stderr)
 builtins.input = recorded_input
 sys.argv = [prog]
 sys.path.insert(0, workdir)
+import idechoose  # noqa: E402
+idechoose.choose(prog, workdir)
 os.chdir(workdir)
 sys.settrace(tracer)
 try:

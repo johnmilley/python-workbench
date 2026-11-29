@@ -3,11 +3,14 @@
 // The student's files live in the page (IndexedDB) and are mirrored into the
 // guest's ~/work both ways; the Linux disk is a fresh copy on every visit.
 import "./style.css";
-import { checkSupport, createKernel, type KernelHandle, type Pty } from "unkernel";
+import { checkSupport, createKernel, fetchRoutes, type KernelHandle, type Pty } from "unkernel";
 import { Workspace, isText } from "./store.ts";
 import { Editor } from "./editor.ts";
 import { Terminals, type TabId } from "./terminals.ts";
 import { TurtleCanvas } from "./turtle.ts";
+import { Desktop } from "./desktop.ts";
+import { Packages } from "./packages.ts";
+import { pypiRoutes } from "./net.ts";
 import { Stepper, type Trace } from "./stepper.ts";
 import { explain, type PyError } from "./errors.ts";
 import { zip } from "./zip.ts";
@@ -101,8 +104,10 @@ drag($("split-bottom"), (e) => {
 const turtle = new TurtleCanvas();
 const stepper = new Stepper();
 const helpPane = ($<HTMLTemplateElement>("help-tpl").content.firstElementChild as HTMLElement).cloneNode(true) as HTMLElement;
-const sidePanes: Record<string, HTMLElement> = { turtle: turtle.el, step: stepper.el, help: helpPane };
-$("side-body").append(turtle.el, stepper.el, helpPane);
+const desktop = new Desktop();
+const packages = new Packages();
+const sidePanes: Record<string, HTMLElement> = { turtle: turtle.el, windows: desktop.el, step: stepper.el, packages: packages.el, help: helpPane };
+$("side-body").append(turtle.el, desktop.el, stepper.el, packages.el, helpPane);
 let sideTab = "help";
 function showSide(tab: string) {
 	sideTab = tab;
@@ -115,6 +120,17 @@ document.querySelectorAll<HTMLElement>("[data-side]").forEach((b) => (b.onclick 
 $<HTMLInputElement>("turtle-instant").onchange = (e) => turtle.setInstant((e.target as HTMLInputElement).checked);
 $("turtle-save").onclick = () => { const a = document.createElement("a"); a.href = turtle.png(); a.download = "turtle.png"; a.click(); };
 turtle.onStart = () => showSide("turtle");
+// A program opened a window (tkinter): show it, and make the panel wide enough for it.
+desktop.onOpen = () => {
+	showSide("windows");
+	setTimeout(() => {
+		const need = desktop.extent().width + 16;
+		const have = $("side").getBoundingClientRect().width;
+		if (need > have) { prefs.sideW = Math.min(innerWidth * 0.6, need); savePrefs(); layout(); }
+	}, 600);
+};
+desktop.onCount = (n) => { $("windows-count").textContent = n ? String(n) : ""; };
+packages.onBusy = (busy) => { if (busy) $("status").querySelector(".txt")!.textContent = "Installing packages…"; else setRunning(running); };
 
 // ---- terminals --------------------------------------------------------------------------------
 const terms = new Terminals($("terms"));
@@ -345,7 +361,7 @@ function pull(): Promise<void> {
 	});
 }
 let lastActivity = 0;
-terms.onActivity = () => { lastActivity = Date.now(); setTimeout(() => void pull(), 600); };
+terms.onActivity = () => { lastActivity = Date.now(); setTimeout(() => { void pull(); void packages.check(); }, 600); };
 setInterval(() => { if (vm && !running && Date.now() - lastActivity < 120000 && document.visibilityState === "visible") void pull(); }, 3000);
 
 // ---- ruff: checks as you type, and Format -----------------------------------------------------------
@@ -422,7 +438,7 @@ async function startRun(mode: "run" | "step") {
 	const dir = abs.slice(0, abs.lastIndexOf("/"));
 	const args = mode === "step" ? ["-u", "/opt/ide/pytrace.py", abs, "/tmp/ide-trace.json"] : ["-u", "/opt/ide/run.py", abs];
 	const { cols, rows } = terms.outputSize();
-	const pty = await vm.spawn("python3", args, { cwd: dir, cols, rows, env: { TERM: "xterm-256color", IDE_TURTLE_PORT: String(TURTLE_PORT), PYTHONUNBUFFERED: "1" } });
+	const pty = await vm.spawn("python3", args, { cwd: dir, cols, rows, env: { TERM: "xterm-256color", IDE_TURTLE_PORT: String(TURTLE_PORT), PYTHONUNBUFFERED: "1", DISPLAY: ":0" } });
 	terms.connect(pty);
 	setRunning(pty);
 	terms.focus();
@@ -531,7 +547,9 @@ async function boot() {
 		vm = await createKernel({
 			distro: new URL("distros/alpine.erofs", document.baseURI).href,
 			disks: [{ kind: "data", template, name: "pyide", mode: "snapshot", size: 2 << 30 }],
-			memoryMiB: 1024,
+			memoryMiB: 1536,
+			shm: true, // tkinter windows: wland reads their pixels from guest memory
+			net: fetchRoutes(undefined, pypiRoutes()), // pip: PyPI through this page (net.ts)
 		});
 	} catch (e) {
 		status("Python didn't start", "error");
@@ -541,6 +559,7 @@ async function boot() {
 	void vm.exited.then(() => { vm = undefined; status("Python stopped: reload the page", "error"); });
 	vm.vsock!.listen(TURTLE_PORT, (conn) => void turtle.serve(conn.readable));
 	terms.attach(vm);
+	void desktop.attach(vm).catch((e) => console.error("windows:", e));
 	// Put the whole workspace into ~/work.
 	for (const p of ws.paths()) toPush.add(p);
 	await push();
@@ -549,6 +568,7 @@ async function boot() {
 	for (const id of ["run", "step", "format"]) $<HTMLButtonElement>(id).disabled = false;
 	setRunning(null);
 	if (terms.active !== "output") terms.show(terms.active);
+	void packages.attach(vm);
 }
 
 // ---- start -------------------------------------------------------------------------------------------------
@@ -564,4 +584,4 @@ renderTree();
 void boot();
 addEventListener("pagehide", flushEditor);
 
-(window as unknown as { ide: unknown }).ide = { ws, editor, terms, turtle, stepper, run, stop, pull, get vm() { return vm; }, get running() { return running; } };
+(window as unknown as { ide: unknown }).ide = { ws, editor, terms, turtle, stepper, desktop, packages, run, stop, pull, get vm() { return vm; }, get running() { return running; } };

@@ -12,6 +12,8 @@ import runpy
 import sys
 import traceback
 
+import idechoose  # /opt/ide, next to this file
+
 prog = os.path.abspath(sys.argv[1])
 workdir = os.path.dirname(prog)
 ERR = "/tmp/ide-error.json"
@@ -49,5 +51,6 @@ except OSError:
 sys.excepthook = hook
 sys.argv = [prog] + sys.argv[2:]
 sys.path[0] = workdir
+idechoose.choose(prog, workdir)
 os.chdir(workdir)
 runpy.run_path(prog, run_name="__main__")

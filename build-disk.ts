@@ -1,5 +1,7 @@
-// Build the IDE's Linux disk: Alpine + Python 3 + ruff + the IDE's helpers
-// (guest/), then export it as the gzipped kwsparse template the page boots from.
+// Build the IDE's Linux disk: Alpine + Python 3 + ruff + pip + tkinter (on
+// Xwayland, shown in the page by wland) + the IDE's helpers (guest/), then
+// export it as the gzipped kwsparse template the page boots from.
+// Needs build/wlandr (npm run prepare-inputs).
 //
 //   deno run -A build-disk.ts          # build/data.img → site/public/disk/data.kwsparse.gz
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -40,24 +42,78 @@ async function sh(label: string, script: string, user = "root") {
 await sh("packages", `
 grep -q /community /etc/apk/repositories || { m=$(grep -m1 '/main$' /etc/apk/repositories); echo "\${m%/main}/community" >> /etc/apk/repositories; }
 apk update -q
-apk add -q --no-progress python3 ruff
-python3 --version; ruff --version`);
+apk add -q --no-progress python3 ruff py3-pip python3-tkinter xwayland xwayland-satellite xkeyboard-config font-dejavu
+apk add -q --no-progress --virtual .build build-base   # for the libgallium stub; removed in "slim"
+python3 --version; ruff --version; pip --version`);
+
+// Xwayland links libgbm/libepoxy, which pull in Mesa's libgallium and LLVM (~200 MB). Tk draws
+// through shm in software, so swap libgallium for a stub that defines the same symbols (musl
+// resolves every symbol at load; they're never called) and drop LLVM and the GPU drivers.
+await sh("slim", `
+g=$(ls /usr/lib/libgallium-*.so 2>/dev/null | head -1)
+if [ -n "$g" ] && [ "$(stat -c %s "$g")" -gt 1000000 ]; then
+	users=$(scanelf -nqR /usr/lib /usr/bin 2>/dev/null | grep "$(basename "$g")" | awk '{print $2}' | grep -v "^$g$")
+	need=$(for u in $users; do nm -D --undefined-only "$u" | awk '{print $NF}'; done | sed 's/@.*//' | sort -u)
+	readelf --dyn-syms -W "$g" | grep ' TLS ' | awk '{print $NF}' | sed 's/@.*//' | sort -u > /tmp/gtls
+	nm -D --defined-only -S "$g" | sed 's/@.*//' > /tmp/gsyms
+	echo "$need" | grep -v '^$' | while read -r sym; do
+		line=$(grep -m1 " $sym$" /tmp/gsyms) || continue
+		set -- $line
+		if [ $# -eq 4 ]; then size=$(printf %d "0x$2"); type=$3; else size=8; type=$2; fi
+		[ "$size" -gt 0 ] || size=8
+		if grep -qx "$sym" /tmp/gtls; then echo "__thread char $sym[$size];"
+		else case $type in T|t|W|w|i) echo "void $sym(void) {}" ;; *) echo "char $sym[$size];" ;; esac; fi
+	done > /tmp/gstub.c
+	echo "stub: $(wc -l < /tmp/gstub.c) symbols for: $users"
+	gcc -shared -fPIC -O1 -o /tmp/gstub.so /tmp/gstub.c -Wl,-soname,"$(basename "$g")"
+	gname=$g
+fi
+for p in llvm22-libs mesa-dri-gallium spirv-tools; do
+	apk info -e "$p" >/dev/null 2>&1 || continue
+	apk info -qL "$p" 2>/dev/null | while read -r f; do if [ -n "$f" ]; then rm -f "/$f"; fi; done || true
+done
+[ -n "\${gname:-}" ] && install -m 755 /tmp/gstub.so "$gname"
+rm -rf /usr/lib/dri /usr/lib/gbm /usr/lib/xorg/modules
+apk del -q .build
+find /usr/share/fonts -name '*.ttf' ! -name 'DejaVuSans.ttf' ! -name 'DejaVuSans-Bold.ttf' ! -name 'DejaVuSansMono.ttf' ! -name 'DejaVuSansMono-Bold.ttf' -delete
+rm -rf /usr/share/doc /usr/share/man /usr/share/locale /usr/include /usr/share/hwdata
+# Everything tkinter on Xwayland loads must still have its libraries.
+missing=$(for f in /usr/bin/Xwayland /usr/bin/xwayland-satellite /usr/lib/libtk8.6.so /usr/lib/python3*/lib-dynload/_tkinter*.so; do ldd "$f" 2>&1 | grep 'not found' | grep -v 'symbol not found' | sed "s|^|$f: |"; done | sort -u)
+# ...and every symbol (a Python extension's Py* symbols come from python3 itself, so only the rest).
+missing="$missing$(for f in /usr/bin/Xwayland /usr/bin/xwayland-satellite /usr/lib/libtk8.6.so; do ldd "$f" 2>&1 | grep 'symbol not found' | sed "s|^|$f: |"; done | sort -u)"
+[ -z "$missing" ] || { echo "MISSING LIBRARIES:"; echo "$missing"; exit 1; }
+du -sh /usr/lib /usr/share 2>/dev/null`);
 
 await sh("IDE helpers", `
 mkdir -p /opt/ide
-for f in run.py pytrace.py sync.py; do install -m 644 /host/guest/$f /opt/ide/$f; done
-# Our turtle (draws in the IDE's Turtle panel) replaces the standard library's, which needs Tk.
+for f in run.py pytrace.py sync.py idechoose.py; do install -m 644 /host/guest/$f /opt/ide/$f; done
+# Our turtle draws in the IDE's Turtle panel; Run puts it ahead of Python's own (on Tk) unless
+# the program needs Tk (guest/idechoose.py).
+mkdir -p /opt/ide/lite && install -m 644 /host/guest/turtle.py /opt/ide/lite/turtle.py
+install -m 755 /host/guest/ide-desktop.sh /usr/local/bin/ide-desktop
+install -m 755 /host/build/wlandr /usr/local/bin/wlandr
 lib=$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["stdlib"])')
-install -m 644 /host/guest/turtle.py "$lib/turtle.py"
-rm -rf "$lib/turtledemo" "$lib/idlelib" "$lib/tkinter" "$lib/ensurepip" "$lib/test" "$lib"/__pycache__/turtle.*
-python3 -m compileall -q "$lib/turtle.py" /opt/ide
+rm -rf "$lib/idlelib" "$lib/ensurepip" "$lib/test" "$lib/tkinter/test" "$lib/turtledemo"
+python3 -m compileall -q /opt/ide
+# pip: packages come from PyPI through the page (site/src/net.ts): the index at http://pypi.lab,
+# its file links rewritten to http://files.lab, so no TLS inside. Installs go to ~/.local.
+rm -f "$lib"/EXTERNALLY-MANAGED
+cat > /etc/pip.conf <<'EOF'
+[global]
+index-url = http://pypi.lab/simple/
+trusted-host = pypi.lab files.lab
+disable-pip-version-check = true
+no-cache-dir = true
+timeout = 60
+EOF
 mkdir -p /home/user/work && chown user:user /home/user/work
 cat > /etc/profile.d/zz-ide.sh <<'EOF'
 # The IDE's terminals start in the workspace.
 [ "$(id -u)" = 1000 ] && [ -d "$HOME/work" ] && [ "$PWD" = "$HOME" ] && cd "$HOME/work"
 alias python=python3
+export DISPLAY=:0
 EOF
-python3 -c 'import turtle; print("turtle:", turtle.__file__)'`);
+python3 -c 'import turtle, tkinter; print("turtle:", turtle.__file__, "tk", tkinter.TkVersion)'`);
 
 await sh("tidy", `
 rm -rf /var/cache/apk/* /root/.cache /tmp/*

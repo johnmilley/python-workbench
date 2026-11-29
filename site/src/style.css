@@ -214,3 +214,21 @@ dialog .row:hover { background: none; }
 	#main.files-open #files { display: flex; }
 	.logo b, .target, #status .txt { display: none; }
 }
+
+/* Windows (tkinter, through wland) */
+.desktop { background: var(--bg); }
+.desktop .desk { position: absolute; inset: 0; overflow: hidden; }
+.desktop.has-windows .panel-empty { display: none; }
+.desktop .panel-empty .small { max-width: 300px; margin: 10px auto 0; }
+.ptab .count { display: inline-block; min-width: 16px; margin-left: 5px; padding: 0 4px; border-radius: 8px; background: var(--accent, #3a6ff7); color: #fff; font-size: 10.5px; line-height: 16px; }
+.ptab .count:empty { display: none; }
+
+/* Packages */
+.pkg-form { display: flex; gap: 6px; margin-bottom: 6px; }
+.pkg-form .field { flex: 1; min-width: 0; }
+.pkg-log { white-space: pre-wrap; font: 12px/1.45 var(--font-mono), monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 10px 0; max-height: 220px; overflow: auto; }
+.pkg-log.ok { border-color: color-mix(in srgb, #2da44e 60%, var(--line)); }
+.pkg-log.bad { border-color: color-mix(in srgb, #cf222e 60%, var(--line)); }
+.pkg { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.pkg .ver { color: var(--muted); font-size: 12px; }
+.pkg .spacer { flex: 1; }

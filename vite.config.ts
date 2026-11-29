@@ -4,6 +4,6 @@ import { defineConfig } from "vite";
 export default defineConfig({
 	root: "site",
 	base: "./",
-	optimizeDeps: { exclude: ["unkernel"] },
+	optimizeDeps: { exclude: ["unkernel", "wland"] },
 	build: { outDir: "../dist", emptyOutDir: true, target: "es2023", chunkSizeWarningLimit: 3000 },
 });

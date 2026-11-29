@@ -14,7 +14,9 @@ to write, run, understand and debug programs.
 | Checker | ruff checks as you type: undefined names, unused imports and variables, syntax errors, `== None`. Messages are reworded for beginners. |
 | Format | **Shift+Alt+F**: ruff format (the standard Python style). |
 | Step | **F6**: runs the program with a recorder, then steps through it forward and back: the current line, the call stack with each function's variables (changes highlighted, lists drawn as cells), return values, and the output so far. |
-| Turtle | `import turtle` works and draws in the Turtle panel, animated (or Instant), and can be saved as an image. Same API as Python's turtle for what a first course uses. |
+| Turtle | `import turtle` works and draws in the Turtle panel, animated (or Instant), and can be saved as an image. Same API as Python's turtle for what a first course uses. Programs that use tkinter, or keys, clicks and timers (`onkey`, `onclick`, `ontimer`, `RawTurtle` on a canvas…) get Python's own turtle in a real window instead. |
+| Windows | `import tkinter` works: a program's windows open in the Windows panel, with real mouse and keyboard input. |
+| Packages | Install from PyPI (or `pip install` in the Shell). Installed packages are remembered in the browser and put back on the next visit. |
 | Shell | A Linux terminal in the files' folder. |
 | Python | The interactive interpreter. |
 
@@ -22,7 +24,7 @@ Also: light and dark themes, text size, resizable panels.
 
 ## How it works
 
-- The page boots Alpine Linux from a prebuilt disk (23 MB download) with Python 3 and ruff,
+- The page boots Alpine Linux from a prebuilt disk (41 MB download) with Python 3, ruff, pip and Tk,
   fresh on each visit, so updates never break a student's saved state.
 - Student files live in the page (IndexedDB) and are mirrored into the guest's `~/work` both
   ways (`guest/sync.py`): edits go in as you type; files programs or the shell change come back.
@@ -31,6 +33,14 @@ Also: light and dark themes, text size, resizable panels.
 - `guest/turtle.py` replaces the standard library's turtle (which needs Tk) and sends drawing
   commands over vsock to the page's canvas (`site/src/turtle.ts`).
 - ruff runs in the guest on the editor's text for the checker and Format.
+- tkinter: Tk draws to Xwayland (through xwayland-satellite) in the guest; [wland](https://github.com/pithings/wland)'s relay
+  (`guest/ide-desktop.sh`) sends the windows to the page over vsock, and the page composites them in the
+  Windows panel, reading pixels from guest memory. `guest/idechoose.py` decides per Run whether turtle
+  draws in the panel or uses Python's own on Tk. Mesa's libgallium is replaced by a symbol stub (Tk draws
+  in software), which keeps LLVM off the disk.
+- pip: `/etc/pip.conf` points at `http://pypi.lab/simple/`; the page answers by fetching from pypi.org
+  (which allows cross-origin requests) and rewrites file links to `http://files.lab/`, served from
+  files.pythonhosted.org and kept in the browser's Cache Storage (`site/src/net.ts`).
 
 ## Building
 
@@ -47,7 +57,8 @@ npm run serve         # http://localhost:8080
 
 ## Limits
 
-- Standard library only, and no internet inside (no `pip install`).
-- Turtle: no keyboard or mouse events (`onkey`, `onclick`) yet.
+- The only internet inside is PyPI, for pip. Packages that need compiling install only if PyPI has a
+  musllinux aarch64 wheel (pure-Python packages always work).
+- Installed packages are put back after each page load (about 20 s; files come from the browser cache).
 - Desktop browsers with JSPI: Chrome/Edge 137+, Firefox 153+, Safari 27+. Phones get a
   single-column layout but are not the target.
