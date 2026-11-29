@@ -266,3 +266,20 @@ body.dragging-win iframe, body.dragging-win canvas { pointer-events: none; }
 .win-tools { min-width: 0; overflow: hidden; flex-shrink: 1; }
 .win-tools .btn.icon { min-width: 24px; padding: 3px 4px; }
 .win-b { flex: none; }
+
+/* Internet */
+.net .txt { font-size: 12.5px; }
+.net.on { color: var(--ok); }
+.net.connecting { color: var(--warn); }
+.net.error { color: var(--err); }
+dialog.wide { width: min(560px, 94vw); font-size: 13.5px; }
+dialog.wide p, dialog.wide ol { margin: 8px 0; }
+dialog.wide ol { padding-left: 20px; }
+dialog.wide li { margin: 6px 0; }
+.cmd { margin: 6px 0 2px; padding: 8px 10px; border-radius: 7px; background: var(--editor-bg); border: 1px solid var(--line); font: 12.5px var(--font-mono); white-space: pre-wrap; user-select: all; }
+.lbl { display: block; font-size: 12.5px; color: var(--muted); }
+.lbl .field { margin-top: 4px; }
+.net-msg { min-height: 1.3em; font-size: 12.5px; }
+.net-msg.on { color: var(--ok); } .net-msg.error { color: var(--err); } .net-msg.connecting { color: var(--warn); }
+dialog .small { color: var(--faint); font-size: 12px; }
+@media (max-width: 760px) { .net .txt { display: none; } }

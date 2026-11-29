@@ -47,6 +47,22 @@ Also: light and dark themes, separate text sizes for the editor and the terminal
   (which allows cross-origin requests) and rewrites file links to `http://files.lab/`, served from
   files.pythonhosted.org and kept in the browser's Cache Storage (`site/src/net.ts`).
 
+## Internet (a relay)
+
+A web page can't open network connections, so on its own Linux reaches only PyPI (through the page). For the rest
+(`requests` to any site, `curl`, `apk add`, `git clone`), run a [Wisp](https://github.com/MercuryWorkshop/wisp-protocol)
+relay and press **Internet** in the top bar:
+
+```sh
+npx -p @mercuryworkshop/wisp-js wisp-js-server     # listens on ws://localhost:5001/
+```
+
+unkernel then sends the VM's TCP connections to the relay over a WebSocket (`site/src/internet.ts`). It can be
+switched on and off without restarting Linux, and the page reconnects on the next visit if it was on. The relay
+reaches public addresses only (not the computer it runs on or its network, by default). It sees host names; HTTPS
+stays end to end. Chrome may ask to let the page reach devices on the local network (the relay on localhost).
+A school can run one relay for a class on a server, behind TLS (`wss://…`).
+
 ## Building
 
 Needs Node 22+ and Deno 2.
@@ -65,7 +81,6 @@ npm run serve         # http://localhost:8080
 - The only internet inside is PyPI, for pip. Packages that need compiling install only if PyPI has a
   musllinux aarch64 wheel (pure-Python packages always work).
 - Installed packages are put back after each page load (a few seconds; files come from the browser cache).
-- No other internet: `apk add` and programs reaching other sites don't work (a browser page can't open network
-  connections itself; unkernel can use a Wisp relay for that, which this page doesn't set up).
+- Without a relay, the only internet is PyPI (see below).
 - Desktop browsers with JSPI: Chrome/Edge 137+, Firefox 153+, Safari 27+. Phones get a
   single-column layout but are not the target.

@@ -18,6 +18,7 @@
 		<span id="target" class="target"></span>
 		<span class="spacer"></span>
 		<span id="status"><span class="dot"></span><span class="txt">Starting Python…</span></span>
+		<button id="net" class="btn ghost net" title="Internet for your programs"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/></svg><span class="txt">Internet: off</span></button>
 		<button id="arrange" class="btn ghost" title="Put every window back in its starting place">Arrange</button>
 		<button id="theme" class="btn ghost icon" title="Light or dark"></button>
 	</header>
@@ -98,10 +99,24 @@
 			</table>
 			<h3>Your files</h3>
 			<p>Files are kept in this browser on this device, and saved as you type. Use <b>Download</b> (⤓ in Files) to take them elsewhere or hand them in. Programs can read and write files next to them: they show up in Files.</p>
-			<p class="small">Real Python <span id="py-version"></span> on Linux, running on your device with <a href="https://github.com/pithings/unkernel" target="_blank" rel="noopener">unkernel</a>. Packages come from PyPI; programs have no other internet.</p>
+			<p class="small">Real Python <span id="py-version"></span> on Linux, running on your device with <a href="https://github.com/pithings/unkernel" target="_blank" rel="noopener">unkernel</a>. Packages come from PyPI; for the rest of the internet, see <b>Internet</b> at the top.</p>
 		</div>
 	</template>
 	<dialog id="ask"><form method="dialog"><h3></h3><input class="field" spellcheck="false" autocomplete="off"><p class="msg"></p><div class="row"><button type="button" value="cancel" class="btn">Cancel</button><button value="ok" class="btn primary">OK</button></div></form></dialog>
+	<dialog id="net-dialog" class="wide"><form method="dialog">
+		<h3>Internet for your programs</h3>
+		<p>Packages from PyPI always work. For everything else (<code>requests</code> to any website, <code>curl</code>, <code>apk add</code>, <code>git clone</code>), Linux needs a <b>relay</b>: a small program on your computer that makes the connections for it.</p>
+		<ol>
+			<li>Install <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a> if you don't have it.</li>
+			<li>In a terminal on your computer (not the Shell here), run this and leave it running:
+				<pre class="cmd">npx -p @mercuryworkshop/wisp-js wisp-js-server</pre></li>
+			<li>Connect to it:</li>
+		</ol>
+		<label class="lbl">Relay address <input id="relay-url" class="field" spellcheck="false" autocomplete="off"></label>
+		<p class="net-msg"></p>
+		<div class="row"><button type="button" id="net-off" class="btn">Turn off</button><span class="spacer"></span><button type="button" id="net-close" class="btn">Close</button><button value="connect" class="btn primary">Connect</button></div>
+		<p class="small">The relay reaches public sites only, not your own computer or network. It sees which sites programs visit; https stays encrypted. Your browser may ask to let this page reach devices on your local network: allow it, for the relay. A school can run one relay on a server for a whole class (a <code>wss://</code> address).</p>
+	</form></dialog>
 	<div id="toast" role="status" hidden></div>
 	<script type="module" src="./src/main.ts"></script>
 </body>

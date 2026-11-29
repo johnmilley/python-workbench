@@ -43,7 +43,7 @@ await sh("packages", `
 grep -q /community /etc/apk/repositories || { m=$(grep -m1 '/main$' /etc/apk/repositories); echo "\${m%/main}/community" >> /etc/apk/repositories; }
 apk update -q
 apk add -q --no-progress python3 ruff py3-pip python3-tkinter xwayland xwayland-satellite xkeyboard-config font-dejavu uv \
-	mandoc man-pages less coreutils findutils grep sed coreutils-doc findutils-doc grep-doc sed-doc less-doc mandoc-doc
+	curl mandoc man-pages less coreutils findutils grep sed coreutils-doc findutils-doc grep-doc sed-doc less-doc mandoc-doc
 apk add -q --no-progress --virtual .build build-base   # for the libgallium stub; removed in "slim"
 python3 --version; ruff --version; pip --version`);
 

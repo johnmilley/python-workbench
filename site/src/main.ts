@@ -12,6 +12,7 @@ import { Desktop } from "./desktop.ts";
 import { WindowManager } from "./wm.ts";
 import { Packages } from "./packages.ts";
 import { pypiRoutes } from "./net.ts";
+import { Internet } from "./internet.ts";
 import { Stepper, type Trace } from "./stepper.ts";
 import { explain, type PyError } from "./errors.ts";
 import { zip } from "./zip.ts";
@@ -109,6 +110,32 @@ $("turtle-save").onclick = () => { const a = document.createElement("a"); a.href
 turtle.onStart = () => wm.show("turtle");
 // Programs' own windows (tkinter) float over everything, with the whole desk to use.
 const desktop = new Desktop($("programs"), $("prog-tasks"));
+// ---- the internet (a Wisp relay) ------------------------------------------------------------
+const internet = new Internet();
+const netDialog = $<HTMLDialogElement>("net-dialog");
+const relayInput = $<HTMLInputElement>("relay-url");
+function showNet() {
+	const b = $("net");
+	const label = { off: "Internet: off", connecting: "Connecting…", on: "Internet: on", error: "Internet: off" }[internet.state];
+	b.querySelector(".txt")!.textContent = label;
+	b.className = `btn ghost net ${internet.state}`;
+	b.title = internet.state === "on" ? `Programs reach the internet through the relay at ${internet.url}` : "Internet for your programs";
+	const msg = netDialog.querySelector<HTMLElement>(".net-msg")!;
+	msg.className = `net-msg ${internet.state}`;
+	msg.textContent = internet.state === "on" ? `Connected to ${internet.url}. Try it in the Shell: curl https://example.com` : internet.state === "connecting" ? "Connecting…" : internet.error;
+	$<HTMLButtonElement>("net-off").disabled = internet.state !== "on";
+}
+internet.onChange = showNet;
+$("net").onclick = () => { relayInput.value = internet.url; showNet(); netDialog.showModal(); };
+$("net-close").onclick = () => netDialog.close();
+$("net-off").onclick = () => internet.off();
+netDialog.querySelector("form")!.onsubmit = (e) => {
+	e.preventDefault();
+	void internet.connect(relayInput.value).then((ok) => { if (ok) setTimeout(() => netDialog.close(), 900); });
+};
+showNet();
+if (internet.wanted) void internet.connect(); // it was on last time
+
 packages.onBusy = (busy) => { if (busy) $("status").querySelector(".txt")!.textContent = "Installing packages…"; else setRunning(running); };
 
 // ---- terminals --------------------------------------------------------------------------------
@@ -529,7 +556,8 @@ async function boot() {
 			disks: [{ kind: "data", template, name: "pyide", mode: "snapshot", size: 2 << 30 }],
 			memoryMiB: 1536,
 			shm: true, // tkinter windows: wland reads their pixels from guest memory
-			net: fetchRoutes(undefined, pypiRoutes()), // pip: PyPI through this page (net.ts)
+			// pip: PyPI through this page (net.ts); the rest through a relay, when one is on (internet.ts)
+			net: fetchRoutes(internet.backend, pypiRoutes()),
 		});
 	} catch (e) {
 		status("Python didn't start", "error");
