@@ -59,7 +59,11 @@ export class Internet {
 		localStorage.setItem("pyide:relay", url);
 		this.set("connecting");
 		const problem = await probe(url);
-		if (problem) { this.set("error", `Can't reach the relay at ${url} (${problem}). Is it running?`); return false; }
+		if (problem) {
+			const local = /^wss?:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(url) && location.hostname !== "localhost" && location.hostname !== "127.0.0.1";
+			this.set("error", `Can't reach the relay at ${url}. Is it running?` + (local ? " If it is, the browser may be keeping this page from your computer: allow \"Local network access\" (or \"Apps on device\") for this site in its settings (the icon left of the address), then Connect again." : ""));
+			return false;
+		}
 		this.backend.inner?.close();
 		this.backend.inner = wispBackend(url);
 		localStorage.setItem("pyide:relay-on", "1");

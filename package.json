@@ -11,7 +11,8 @@
     "build": "vite build",
     "serve": "node serve.mjs",
     "typecheck": "tsc -p .",
-    "test": "deno run -A test/guest.test.ts"
+    "test": "deno run -A test/guest.test.ts",
+    "test:docs": "deno run -A test/pkgdocs.test.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

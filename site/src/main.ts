@@ -136,6 +136,18 @@ netDialog.querySelector("form")!.onsubmit = (e) => {
 showNet();
 if (internet.wanted) void internet.connect(); // it was on last time
 
+// A package guide's example: examples/<package>/<file>, opened ready to run. An edited copy is kept:
+// the example then gets the next free name.
+packages.onExample = (path, code) => void (async () => {
+	let target = path;
+	for (let n = 2; ws.has(target) && ws.text(target) !== code; n++) target = path.replace(/(\.py)?$/, `_${n}$1`);
+	const parts = target.split("/");
+	for (let i = 1; i < parts.length; i++) { const dir = parts.slice(0, i).join("/") + "/"; if (!ws.has(dir)) await ws.mkdir(dir); expanded.add(dir); }
+	if (!ws.has(target)) await ws.write(target, code);
+	openFile(target);
+	wm.show("editor");
+	toast(`${target}: press Run (F5) to try it.`);
+})();
 packages.onBusy = (busy) => { if (busy) $("status").querySelector(".txt")!.textContent = "Installing packages…"; else setRunning(running); };
 
 // ---- terminals --------------------------------------------------------------------------------
@@ -445,7 +457,7 @@ async function startRun(mode: "run" | "step") {
 	const dir = abs.slice(0, abs.lastIndexOf("/"));
 	const args = mode === "step" ? ["-u", "/opt/ide/pytrace.py", abs, "/tmp/ide-trace.json"] : ["-u", "/opt/ide/run.py", abs];
 	const { cols, rows } = terms.outputSize();
-	const pty = await vm.spawn("python3", args, { cwd: dir, cols, rows, env: { TERM: "xterm-256color", IDE_TURTLE_PORT: String(TURTLE_PORT), PYTHONUNBUFFERED: "1", DISPLAY: ":0" } });
+	const pty = await vm.spawn("python3", args, { cwd: dir, cols, rows, env: { TERM: "xterm-256color", IDE_TURTLE_PORT: String(TURTLE_PORT), PYTHONUNBUFFERED: "1", DISPLAY: ":0", SDL_AUDIODRIVER: "dummy", SDL_FRAMEBUFFER_ACCELERATION: "0", PYGAME_HIDE_SUPPORT_PROMPT: "1" } });
 	terms.connect(pty);
 	setRunning(pty);
 	terms.focus();

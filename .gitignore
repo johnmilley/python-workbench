@@ -5,3 +5,4 @@ out/
 site/public/disk/
 site/public/distros/
 *.log
+site/public/apk/

@@ -11,15 +11,16 @@ const FILES = "https://files.pythonhosted.org";
 const CACHE = "pyide-pypi-files";
 
 async function cached(url: string, fetcher: typeof fetch): Promise<Response> {
-	const cache = typeof caches !== "undefined" ? await caches.open(CACHE).catch(() => null) : null;
-	const hit = await cache?.match(url);
+	const cache = typeof caches !== "undefined" && /^https?:/.test(url) ? await caches.open(CACHE).catch(() => null) : null;
+	const hit = await cache?.match(url).catch(() => undefined);
 	if (hit) return hit;
 	const res = await fetcher(url);
 	if (res.ok && cache) await cache.put(url, res.clone()).catch(() => {});
 	return res;
 }
 
-export function pypiRoutes(fetcher: typeof fetch = fetch): Record<string, FetchRoute> {
+/** @param apkBase where the site's apk repository is (build-disk.ts: site/public/apk/). */
+export function pypiRoutes(fetcher: typeof fetch = fetch, apkBase = typeof document !== "undefined" ? new URL("apk/", document.baseURI).href : ""): Record<string, FetchRoute> {
 	const fail = (e: unknown) => new Response(`couldn't reach PyPI: ${e}\n`, { status: 502 });
 	return {
 		"pypi.lab": async (req: Request) => {
@@ -30,6 +31,17 @@ export function pypiRoutes(fetcher: typeof fetch = fetch): Record<string, FetchR
 				const type = res.headers.get("content-type") ?? "text/html";
 				const body = (await res.text()).replaceAll(FILES + "/", "http://files.lab/");
 				return new Response(body, { status: res.status, headers: { "content-type": type } });
+			} catch (e) { return fail(e); }
+		},
+		// Alpine packages PyPI has no build of here (matplotlib, pygame), from this site.
+		"apk.lab": async (req: Request) => {
+			// One folder (aarch64/) holds them all; apk asks for architecture-independent ones under noarch/.
+			const path = "aarch64/" + new URL(req.url).pathname.split("/").pop();
+			if (!apkBase || path.includes("..")) return new Response("not here\n", { status: 404 });
+			try {
+				const url = new URL(path, apkBase).href;
+				const res = path.endsWith("APKINDEX.tar.gz") ? await fetcher(url, { cache: "no-cache" }) : await cached(url, fetcher);
+				return new Response(req.method === "HEAD" ? null : await res.arrayBuffer(), { status: res.status, headers: { "content-type": "application/octet-stream" } });
 			} catch (e) { return fail(e); }
 		},
 		"files.lab": async (req: Request) => {

@@ -16,7 +16,8 @@ to write, run, understand and debug programs.
 | Step | **F6**: runs the program with a recorder, then steps through it forward and back: the current line, the call stack with each function's variables (changes highlighted, lists drawn as cells), return values, and the output so far. |
 | Turtle | `import turtle` works and draws in the Turtle panel, animated (or Instant), and can be saved as an image. Same API as Python's turtle for what a first course uses. Programs that use tkinter, or keys, clicks and timers (`onkey`, `onclick`, `ontimer`, `RawTurtle` on a canvas…) get Python's own turtle in a real window instead. |
 | Program windows | `import tkinter` works: a program's windows float over the workbench with the whole screen to use, with real mouse and keyboard input, and a taskbar button each. |
-| Packages | Install from PyPI (or `pip install` in the Shell), in a few seconds: install and uninstall go through [uv](https://github.com/astral-sh/uv). Installed packages are remembered in the browser and put back on the next visit. |
+| Packages | Install from PyPI (or `pip install` in the Shell), in a few seconds: install and uninstall go through [uv](https://github.com/astral-sh/uv). Installed packages are remembered in the browser and put back on the next visit. matplotlib and pygame, which PyPI has no build of for this system, come from Alpine Linux instead (served by the site itself). |
+| Package guides | For 21 popular packages (requests, numpy, pandas, matplotlib, pygame, pillow, rich, sympy, pytest…), once installed: what it does, how it works, and examples that open as ready-to-run files in `examples/<package>/`. `npm run test:docs` runs every example. |
 | Shell | A Linux terminal in the files' folder, with GNU coreutils, grep, sed and find, and their man pages (`man ls`). |
 | Python | The interactive interpreter. |
 

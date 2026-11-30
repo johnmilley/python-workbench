@@ -13,10 +13,16 @@ import {
 
 const IMG = "build/data.img";
 const OUT = "site/public/disk/data.kwsparse.gz";
+// Alpine's builds of packages PyPI has none for here (no musllinux aarch64 wheels), served by the site
+// itself as a small apk repository; guest/pip.sh installs them when asked for (site/src/net.ts: apk.lab).
+const EXTRAS = "site/public/apk";
+const EXTRA_PKGS = ["py3-matplotlib", "py3-pygame"];
 const t0 = Date.now();
 const log = (...a: unknown[]) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s]`, ...a);
 
 rmSync(IMG, { force: true });
+rmSync(EXTRAS, { recursive: true, force: true });
+mkdirSync(EXTRAS, { recursive: true });
 mkdirSync("build", { recursive: true });
 const mod = await loadKernelModule(readFileSync("node_modules/unkernel/dist/unkernel.wasm"));
 await createImageFromKwsparse(IMG, bundledBoot(mod).datadisk!);
@@ -26,7 +32,7 @@ const vm = await createKernel({
 	disks: [await openDisk(IMG)],
 	memoryMiB: 2048,
 	net: directBackend(),
-	mounts: { "/host": { fs: nodeFs("."), readOnly: true } },
+	mounts: { "/host": { fs: nodeFs("."), readOnly: true }, "/out": { fs: nodeFs(EXTRAS) } },
 });
 log("booted");
 
@@ -118,8 +124,22 @@ cat > /etc/profile.d/zz-ide.sh <<'EOF'
 [ "$(id -u)" = 1000 ] && [ -d "$HOME/work" ] && [ "$PWD" = "$HOME" ] && cd "$HOME/work"
 alias python=python3
 export DISPLAY=:0
+export SDL_AUDIODRIVER=dummy   # no sound device here: pygame stays quiet
+export SDL_FRAMEBUFFER_ACCELERATION=0   # SDL draws windows in software (no GL here)
+export PYGAME_HIDE_SUPPORT_PROMPT=1
 EOF
 python3 -c 'import turtle, tkinter; print("turtle:", turtle.__file__, "tk", tkinter.TkVersion)'; command -v pip; uv --version; man -w ls printf`);
+
+await sh("extras", `
+mkdir -p /tmp/extras && cd /tmp/extras
+apk fetch -q -R ${EXTRA_PKGS.join(" ")}
+# Only what the disk doesn't have already.
+inst=$(apk info -q | sort)
+for f in *.apk; do name=$(echo "$f" | sed -E 's/-[0-9][^-]*-r[0-9]+\\.apk$//'); if echo "$inst" | grep -qx "$name"; then rm "$f"; fi; done
+apk index -q --allow-untrusted -o APKINDEX.tar.gz *.apk 2>/dev/null
+mkdir -p /out/aarch64 && cp *.apk APKINDEX.tar.gz /out/aarch64/
+echo "$(ls *.apk | wc -l) packages, $(du -sh . | cut -f1)"
+cd / && rm -rf /tmp/extras`, "root");
 
 await sh("tidy", `
 rm -rf /var/cache/apk/* /root/.cache /tmp/*

@@ -3,13 +3,23 @@
 // which starts fresh on each visit, so the list is kept in this browser and put
 // back after boot (the files come from the browser's cache, so that's quick).
 import type { KernelHandle } from "unkernel";
+import { DOCS, docFor, norm } from "./pkgdocs.ts";
 
-interface Pkg { name: string; version: string }
+interface Pkg { name: string; version: string; alpine?: boolean }
 const KEY = "pyide:packages";
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const SITE = "$(python3 -c 'import site; print(site.getusersitepackages())')";
 // What's in ~/.local, as pip list --user --format=json would say (pip itself takes seconds to start here).
-const LIST = "import importlib.metadata as m, json, site; print(json.dumps([{'name': d.name, 'version': d.version} for d in m.distributions(path=[site.getusersitepackages()])]))";
+// ...and the packages from Alpine that guest/pip.sh installs for ones PyPI has no build of here.
+const LIST = `
+import importlib.metadata as m, json, site
+out = [{"name": d.name, "version": d.version} for d in m.distributions(path=[site.getusersitepackages()])]
+have = {p["name"].lower() for p in out}
+for n in ("matplotlib", "pygame"):
+    if n not in have:
+        try: out.append({"name": n, "version": m.version(n), "alpine": True})
+        except m.PackageNotFoundError: pass
+print(json.dumps(out))`;
 
 export class Packages {
 	readonly el: HTMLElement;
@@ -20,27 +30,41 @@ export class Packages {
 	private input: HTMLInputElement;
 	private list: HTMLElement;
 	private log: HTMLElement;
+	private main: HTMLElement;
+	private doc: HTMLElement;
 	/** pip is busy, or done. */
 	onBusy: (busy: boolean) => void = () => {};
+	/** "Open in editor" on an example: make the file and open it. */
+	onExample: (path: string, code: string) => void = () => {};
 
 	constructor() {
 		this.el = document.createElement("div");
-		this.el.className = "packages pane";
-		this.el.innerHTML = `
+		this.el.className = "packages";
+		this.el.innerHTML = `<div class="pkg-main pane">
 			<h3>Install a package</h3>
 			<form class="pkg-form"><input class="field" placeholder="e.g. requests, numpy, rich" spellcheck="false" autocomplete="off" aria-label="Package name"><button class="btn primary small">Install</button></form>
 			<p class="small">From <a href="https://pypi.org" target="_blank" rel="noopener">PyPI</a>, like <code>pip install</code> (you can also type that in the Shell). Packages written in pure Python all work; ones with compiled parts need a <i>musllinux aarch64</i> build on PyPI (numpy, pillow and many others have one).</p>
 			<pre class="pkg-log" hidden></pre>
 			<h3>Installed</h3>
 			<div class="pkg-list"></div>
-			<p class="small">Kept in this browser and put back each time the page opens.</p>`;
+			<p class="small">Kept in this browser and put back each time the page opens. <b>Docs</b> opens a short guide with examples.</p>
+			<h3>Packages with a guide</h3>
+			<div class="pkg-suggest"></div></div>
+			<div class="pkg-doc pane" hidden></div>`;
+		this.main = this.el.querySelector(".pkg-main")!;
+		this.doc = this.el.querySelector(".pkg-doc")!;
 		this.input = this.el.querySelector("input")!;
 		this.list = this.el.querySelector(".pkg-list")!;
 		this.log = this.el.querySelector(".pkg-log")!;
 		this.el.querySelector("form")!.onsubmit = (e) => { e.preventDefault(); void this.install(this.input.value); };
-		this.list.onclick = (e) => {
-			const name = (e.target as HTMLElement).closest<HTMLElement>("[data-rm]")?.dataset.rm;
-			if (name) void this.uninstall(name);
+		this.main.onclick = (e) => {
+			const t = e.target as HTMLElement;
+			const rm = t.closest<HTMLElement>("[data-rm]")?.dataset.rm;
+			if (rm) void this.uninstall(rm);
+			const docs = t.closest<HTMLElement>("[data-doc]")?.dataset.doc;
+			if (docs) this.showDoc(docs);
+			const add = t.closest<HTMLElement>("[data-add]")?.dataset.add;
+			if (add && !this.busy && this.vm) void this.install(add);
 		};
 		this.render();
 	}
@@ -49,8 +73,13 @@ export class Packages {
 
 	private render(note = "") {
 		this.list.innerHTML = note ? `<p class="small">${esc(note)}</p>` : this.pkgs.length
-			? this.pkgs.map((p) => `<div class="pkg"><b>${esc(p.name)}</b><span class="ver">${esc(p.version)}</span><span class="spacer"></span><button class="btn ghost small" data-rm="${esc(p.name)}" title="Uninstall ${esc(p.name)}" ${this.busy ? "disabled" : ""}>Remove</button></div>`).join("")
+			? this.pkgs.map((p) => `<div class="pkg"><b>${esc(p.name)}</b><span class="ver">${esc(p.version)}</span>${p.alpine ? `<span class="tag" title="PyPI has no build of it for this system: it comes from Alpine Linux">Alpine</span>` : ""}<span class="spacer"></span>${docFor(p.name) ? `<button class="btn small" data-doc="${esc(p.name)}" title="What it does, with examples">Docs</button>` : ""}<button class="btn ghost small" data-rm="${esc(p.name)}" title="Uninstall ${esc(p.name)}" ${this.busy ? "disabled" : ""}>Remove</button></div>`).join("")
 			: `<p class="small">None yet: just the standard library.</p>`;
+		const have = new Set(this.pkgs.map((p) => norm(p.name)));
+		const left = DOCS.filter((d) => !have.has(norm(d.name)));
+		this.el.querySelector(".pkg-suggest")!.innerHTML = left.length
+			? `<p class="small">Install one to see its guide:</p><div class="chips">${left.map((d) => `<button class="chip" data-add="${esc(d.name)}" title="${esc(d.what.replace(/<[^>]+>/g, ""))}" ${this.busy || !this.vm ? "disabled" : ""}>${esc(d.name)}</button>`).join("")}</div>`
+			: `<p class="small">All of them are installed.</p>`;
 		this.el.querySelector<HTMLButtonElement>("form button")!.disabled = this.busy || !this.vm;
 	}
 
@@ -105,7 +134,7 @@ export class Packages {
 	}
 
 	private async siteStamp() {
-		const r = await this.vm!.exec("sh", ["-c", `stat -c %Y "${SITE}" 2>/dev/null; ls "${SITE}" 2>/dev/null | wc -l`]);
+		const r = await this.vm!.exec("sh", ["-c", `stat -c %Y "${SITE}" 2>/dev/null; ls "${SITE}" 2>/dev/null | wc -l; apk info -e py3-matplotlib py3-pygame 2>/dev/null`]);
 		return r.stdout.trim();
 	}
 
@@ -135,6 +164,37 @@ export class Packages {
 	}
 
 	get installing() { return this.busy; }
+
+	/** A package's guide (installed packages only). */
+	showDoc(name: string) {
+		const d = docFor(name);
+		const p = this.pkgs.find((x) => norm(x.name) === norm(name));
+		if (!d || !p) return;
+		this.doc.innerHTML = `
+			<div class="doc-bar"><button class="btn small" data-back>← Packages</button><span class="spacer"></span><a href="${d.link}" target="_blank" rel="noopener">Full documentation ↗</a></div>
+			<h2>${esc(d.name)} <span class="ver">${esc(p.version)}</span></h2>
+			<p class="lead">${d.what}</p>
+			<p class="small">In code: <code>import ${esc(d.import)}</code></p>
+			<h3>How it works</h3>
+			<ul>${d.how.map((h) => `<li>${h}</li>`).join("")}</ul>
+			<h3>Examples</h3>
+			${d.examples.map((ex, i) => `<div class="example">
+				<div class="ex-head"><b>${esc(ex.title)}</b>${ex.net ? `<span class="tag" title="Turn on Internet (top bar) first">needs Internet</span>` : ""}${ex.gui ? `<span class="tag">opens a window</span>` : ""}</div>
+				<pre class="ex-code">${esc(ex.code)}</pre>
+				<div class="ex-acts"><button class="btn primary small" data-open="${i}" title="Make examples/${esc(d.name)}/${esc(ex.file)} and open it">Open in editor</button><button class="btn ghost small" data-copy="${i}">Copy</button><span class="path">examples/${esc(d.name)}/${esc(ex.file)}</span></div>
+			</div>`).join("")}`;
+		this.doc.onclick = (e) => {
+			const t = e.target as HTMLElement;
+			if (t.closest("[data-back]")) { this.doc.hidden = true; this.main.hidden = false; return; }
+			const open = t.closest<HTMLElement>("[data-open]")?.dataset.open;
+			if (open) { const ex = d.examples[+open]; this.onExample(`examples/${d.name}/${ex.file}`, ex.code); }
+			const copy = t.closest<HTMLElement>("[data-copy]");
+			if (copy) { void navigator.clipboard?.writeText(d.examples[+copy.dataset.copy!].code); copy.textContent = "Copied"; setTimeout(() => (copy.textContent = "Copy"), 1200); }
+		};
+		this.main.hidden = true;
+		this.doc.hidden = false;
+		this.doc.scrollTop = 0;
+	}
 }
 
 /** pip's (uv's) output, shortened, with a hint for the usual problems. */
