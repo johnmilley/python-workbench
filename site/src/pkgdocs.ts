@@ -3,7 +3,8 @@
 // that open as ready-to-run files (examples/<package>/<file>). Every example
 // is run by test/pkgdocs.test.ts.
 
-export interface Example { file: string; title: string; code: string; net?: boolean; gui?: boolean }
+/** keys: what the test types into an interactive example (questionary). */
+export interface Example { file: string; title: string; code: string; net?: boolean; gui?: boolean; keys?: string[] }
 export interface PkgDoc { name: string; import: string; what: string; how: string[]; examples: Example[]; link: string }
 
 /** PyPI's name normalization (PEP 503). */
@@ -594,6 +595,851 @@ print(open("settings.yaml").read())
 		],
 	},
 ];
+
+// ---- more examples for the guides above -------------------------------------------------------------
+const MORE: Record<string, Example[]> = {
+	requests: [
+		{ file: "joke_api.py", title: "Send headers: ask for JSON", net: true, code: `# Some APIs answer in several formats: a header says which one we want.
+${NET}import requests
+
+response = requests.get(
+    "https://icanhazdadjoke.com/",
+    headers={"Accept": "application/json"},
+    timeout=20,
+)
+print(response.json()["joke"])
+` },
+		{ file: "post_data.py", title: "Send data to a server (POST)", net: true, code: `# POST sends data to a server, as a form or an app does.
+# JSONPlaceholder is a practice API: it answers like a real one (nothing is saved).
+${NET}import requests
+
+new_post = {"title": "My first post", "body": "Hello, world!", "userId": 1}
+response = requests.post("https://jsonplaceholder.typicode.com/posts", json=new_post, timeout=20)
+
+print("Status:", response.status_code)  # 201 means "created"
+print("The server answered:", response.json())
+` },
+		{ file: "when_it_fails.py", title: "When things go wrong", net: true, code: `# Networks fail and pages go missing: check the status, and catch errors.
+${NET}import requests
+
+urls = [
+    "https://api.github.com/repos/python/cpython",
+    "https://api.github.com/repos/python/this-does-not-exist",
+    "https://no-such-website.invalid/",
+]
+for url in urls:
+    try:
+        response = requests.get(url, timeout=10)
+        if response.ok:
+            print("OK      ", url)
+        else:
+            print("HTTP", response.status_code, url)  # 404 = not found
+    except requests.exceptions.RequestException as error:
+        print("FAILED  ", url, "-", type(error).__name__)
+` },
+	],
+	beautifulsoup4: [
+		{ file: "html_table.py", title: "Turn an HTML table into rows", code: `from bs4 import BeautifulSoup
+
+html = """
+<table id="scores">
+  <tr><th>Name</th><th>Score</th></tr>
+  <tr><td>Ada</td><td>91</td></tr>
+  <tr><td>Grace</td><td>78</td></tr>
+  <tr><td>Alan</td><td>85</td></tr>
+</table>
+"""
+soup = BeautifulSoup(html, "html.parser")
+rows = []
+for tr in soup.find("table", id="scores").find_all("tr")[1:]:  # skip the header row
+    name, score = [td.text for td in tr.find_all("td")]
+    rows.append((name, int(score)))
+
+print(rows)
+best = max(rows, key=lambda row: row[1])
+print("Best:", best[0], "with", best[1])
+` },
+	],
+	numpy: [
+		{ file: "dice.py", title: "Simulate 10,000 dice rolls", code: `import numpy as np
+
+rng = np.random.default_rng(seed=1)  # the same "random" numbers each run
+rolls = rng.integers(1, 7, size=10_000)  # 10,000 rolls of a die (1-6)
+
+counts = np.bincount(rolls)[1:]  # how many 1s, 2s, ... 6s
+for face, count in enumerate(counts, start=1):
+    print(face, "#" * (count // 50), count)
+
+two_dice = rng.integers(1, 7, size=10_000) + rng.integers(1, 7, size=10_000)
+print("Most common total of two dice:", np.bincount(two_dice).argmax())
+` },
+		{ file: "temperatures.py", title: "Convert and summarize a week of data", code: `import numpy as np
+
+celsius = np.array([12.5, 15.0, 17.2, 21.8, 19.4, 14.1, 11.0])
+fahrenheit = celsius * 9 / 5 + 32  # the whole week at once
+
+print("Fahrenheit:", np.round(fahrenheit, 1))
+print("Average:   ", round(celsius.mean(), 1), "C")
+print("Spread:    ", round(celsius.std(), 1), "C (standard deviation)")
+print("Warm days: ", np.count_nonzero(celsius > 15))
+print("Day-to-day changes:", np.round(np.diff(celsius), 1))
+` },
+	],
+	pandas: [
+		{ file: "sort_and_count.py", title: "Sort, count and describe", code: `import pandas as pd
+
+df = pd.DataFrame({
+    "student": ["Ada", "Grace", "Alan", "Linus", "Guido", "Ada"],
+    "subject": ["math", "math", "science", "math", "science", "science"],
+    "mark": [91, 78, 85, 88, 95, 82],
+})
+print(df.sort_values("mark", ascending=False))  # best marks first
+print()
+print(df["subject"].value_counts())  # how many of each
+print()
+print(df["mark"].describe())  # count, mean, min, max...
+print()
+print(df.groupby("student")["mark"].mean().round(1))  # each student's average
+` },
+		{ file: "missing_data.py", title: "Clean up missing and messy data", code: `import pandas as pd
+
+# Real data has gaps: None and empty strings here.
+df = pd.DataFrame({
+    "name": ["Ada", "Grace", None, "Linus"],
+    "age": ["36", "", "41", "28"],
+    "city": ["London", "New York", "Paris", None],
+})
+print(df)
+print()
+print("Missing values per column:")
+print(df.isna().sum())
+
+clean = df.dropna(subset=["name"]).copy()  # drop rows with no name
+clean["age"] = pd.to_numeric(clean["age"], errors="coerce")  # "" -> NaN, text -> numbers
+clean["city"] = clean["city"].fillna("unknown")
+print()
+print(clean)
+print("Average age:", clean["age"].mean())
+` },
+	],
+	sympy: [
+		{ file: "systems.py", title: "Solve two equations, and pretty printing", code: `from sympy import Eq, pprint, simplify, solve, sqrt, symbols
+
+x, y = symbols("x y")
+# Two equations at once: x + y = 10 and x - y = 2
+print(solve([Eq(x + y, 10), Eq(x - y, 2)], [x, y]))
+
+expr = (x**2 - 1) / (x - 1)
+print("Simplified:", simplify(expr))
+
+pprint(sqrt(x**2 + y**2) / 2)  # drawn like on paper
+` },
+	],
+	matplotlib: [
+		{ file: "scatter_trend.py", title: "Scatter plot with a trend line", gui: true, code: `import matplotlib.pyplot as plt
+import numpy as np
+
+hours = np.array([1, 2, 2.5, 3, 4, 4.5, 5, 6, 6.5, 7])
+marks = np.array([52, 55, 61, 60, 68, 70, 74, 78, 83, 85])
+
+slope, intercept = np.polyfit(hours, marks, 1)  # the best straight line
+plt.scatter(hours, marks, label="students")
+plt.plot(hours, slope * hours + intercept, color="red", label=f"trend: {slope:.1f} marks per hour")
+plt.title("Study time and marks")
+plt.xlabel("Hours studied")
+plt.ylabel("Mark")
+plt.legend()
+plt.show()
+` },
+		{ file: "two_charts.py", title: "Two charts in one window", gui: true, code: `import matplotlib.pyplot as plt
+import numpy as np
+
+fig, (left, right) = plt.subplots(1, 2, figsize=(9, 4))
+
+left.pie([45, 30, 15, 10], labels=["Python", "Java", "C", "Other"], autopct="%1.0f%%")
+left.set_title("Favourite language")
+
+heights = np.random.default_rng(2).normal(170, 8, 300)  # 300 made-up heights
+right.hist(heights, bins=20, color="seagreen")
+right.set_title("Heights (cm)")
+
+fig.tight_layout()
+plt.show()
+` },
+	],
+	pillow: [
+		{ file: "filters.py", title: "Filters and effects", code: `from PIL import Image, ImageDraw, ImageFilter, ImageOps
+
+img = Image.new("RGB", (240, 160), "white")
+draw = ImageDraw.Draw(img)
+for i in range(0, 240, 20):
+    draw.line((i, 0, 240 - i, 160), fill=(i, 100, 255 - i), width=4)
+img.save("lines.png")
+
+img.filter(ImageFilter.BLUR).save("lines_blur.png")
+ImageOps.invert(img).save("lines_inverted.png")
+ImageOps.mirror(img).save("lines_mirror.png")
+img.convert("L").point(lambda v: 255 if v > 160 else 0).save("lines_black_white.png")
+print("Saved 5 pictures: look in Files.")
+` },
+		{ file: "pixels.py", title: "Work with single pixels", code: `from PIL import Image
+
+img = Image.new("RGB", (256, 256))
+for x in range(256):
+    for y in range(256):
+        img.putpixel((x, y), (x, y, 128))  # red grows to the right, green downwards
+img.save("gradient.png")
+
+r, g, b = img.getpixel((200, 50))
+print("The pixel at (200, 50) is red", r, "green", g, "blue", b)
+print("Saved gradient.png")
+` },
+	],
+	qrcode: [
+		{ file: "wifi_qr.py", title: "A QR code that joins Wi-Fi", code: `# Phones understand this format: scanning it offers to join the network.
+import qrcode
+
+network, password = "SchoolGuest", "learn-python"
+data = f"WIFI:T:WPA;S:{network};P:{password};;"
+
+qr = qrcode.QRCode(border=1)
+qr.add_data(data)
+qr.print_ascii(invert=True)
+` },
+	],
+	pygame: [
+		{ file: "catch_game.py", title: "A small game: catch the falling blocks", gui: true, code: `# Move the basket with the arrow keys and catch the blocks. Click the window first.
+import random
+
+import pygame
+
+pygame.init()
+screen = pygame.display.set_mode((480, 360))
+pygame.display.set_caption("Catch!")
+clock = pygame.time.Clock()
+font = pygame.font.Font(None, 32)
+
+basket = pygame.Rect(200, 330, 80, 16)
+block = pygame.Rect(random.randint(0, 460), 0, 20, 20)
+score, missed = 0, 0
+
+running = True
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+    keys = pygame.key.get_pressed()
+    if keys[pygame.K_LEFT]:
+        basket.x -= 7
+    if keys[pygame.K_RIGHT]:
+        basket.x += 7
+    basket.clamp_ip(screen.get_rect())
+
+    block.y += 4 + score // 5  # faster as the score goes up
+    if block.colliderect(basket):
+        score += 1
+        block.topleft = (random.randint(0, 460), 0)
+    elif block.top > 360:
+        missed += 1
+        block.topleft = (random.randint(0, 460), 0)
+
+    screen.fill("black")
+    pygame.draw.rect(screen, "orange", basket)
+    pygame.draw.rect(screen, "deepskyblue", block)
+    screen.blit(font.render(f"Score {score}   Missed {missed}", True, "white"), (10, 10))
+    pygame.display.flip()
+    clock.tick(60)
+
+pygame.quit()
+` },
+		{ file: "paint.py", title: "Paint with the mouse", gui: true, code: `# Hold the mouse button to paint; press C to clear, 1-3 to change color.
+import pygame
+
+pygame.init()
+screen = pygame.display.set_mode((480, 360))
+pygame.display.set_caption("Paint")
+screen.fill("white")
+colors = {pygame.K_1: "black", pygame.K_2: "red", pygame.K_3: "blue"}
+color = "black"
+
+running = True
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_c:
+                screen.fill("white")
+            color = colors.get(event.key, color)
+
+    if pygame.mouse.get_pressed()[0]:  # the left button is held down
+        pygame.draw.circle(screen, color, pygame.mouse.get_pos(), 6)
+    pygame.display.flip()
+
+pygame.quit()
+` },
+	],
+	rich: [
+		{ file: "markdown_and_code.py", title: "Markdown and highlighted code", code: `from rich.console import Console
+from rich.markdown import Markdown
+from rich.syntax import Syntax
+
+console = Console()
+console.print(Markdown("""
+# Notes
+Python has **lists** and *dictionaries*:
+
+- lists keep things in order
+- dictionaries look things up by key
+"""))
+
+code = 'def greet(name):\\n    return f"Hello, {name}!"\\n\\nprint(greet("Ada"))\\n'
+console.print(Syntax(code, "python", line_numbers=True))
+` },
+		{ file: "tree_and_panel.py", title: "Trees and panels", code: `from rich import print
+from rich.panel import Panel
+from rich.tree import Tree
+
+tree = Tree("📁 project")
+src = tree.add("📁 src")
+src.add("🐍 main.py")
+src.add("🐍 helpers.py")
+tree.add("📄 README.md")
+print(tree)
+
+print(Panel("Saved 3 files.\\nNo errors.", title="Done", border_style="green", expand=False))
+` },
+	],
+	colorama: [
+		{ file: "status_messages.py", title: "OK / warning / error messages", code: `from colorama import Fore, Style
+
+
+def ok(message):
+    print(Fore.GREEN + "✔ " + message + Style.RESET_ALL)
+
+
+def warn(message):
+    print(Fore.YELLOW + "! " + message + Style.RESET_ALL)
+
+
+def error(message):
+    print(Fore.RED + Style.BRIGHT + "✘ " + message + Style.RESET_ALL)
+
+
+ok("Loaded 12 students")
+warn("2 students have no mark yet")
+error("marks.csv: line 7 is not a number")
+` },
+	],
+	termcolor: [
+		{ file: "highlight_words.py", title: "Highlight words in a sentence", code: `from termcolor import colored
+
+sentence = "the quick brown fox jumps over the lazy dog"
+find = {"fox", "dog"}
+
+words = [colored(word, "black", "on_yellow") if word in find else word for word in sentence.split()]
+print(" ".join(words))
+` },
+	],
+	tabulate: [
+		{ file: "from_dicts.py", title: "Tables from dictionaries, with number formats", code: `from tabulate import tabulate
+
+planets = [
+    {"name": "Mercury", "distance (AU)": 0.387, "moons": 0},
+    {"name": "Earth", "distance (AU)": 1.0, "moons": 1},
+    {"name": "Jupiter", "distance (AU)": 5.2044, "moons": 95},
+]
+print(tabulate(planets, headers="keys", floatfmt=".2f", showindex=range(1, 4)))
+` },
+	],
+	tqdm: [
+		{ file: "manual_updates.py", title: "Update the bar yourself", code: `import time
+
+from tqdm import tqdm
+
+files = ["a.txt", "b.txt", "c.txt", "d.txt"]
+with tqdm(total=len(files), desc="Copying", unit="file") as bar:
+    for name in files:
+        time.sleep(0.3)  # pretend to copy
+        bar.set_postfix(file=name)
+        bar.update(1)
+print("All copied.")
+` },
+	],
+	pyfiglet: [
+		{ file: "font_gallery.py", title: "The same word in five fonts", code: `import pyfiglet
+
+for font in ["standard", "slant", "banner3", "bubble", "digital"]:
+    print(font + ":")
+    print(pyfiglet.figlet_format("Hi!", font=font))
+` },
+	],
+	art: [
+		{ file: "random_font.py", title: "A random font each run", code: `from art import text2art
+
+print(text2art("Python", font="random"))  # run it again for another one
+` },
+	],
+	emoji: [
+		{ file: "find_emoji.py", title: "Find and replace emoji", code: `import emoji
+
+message = "Great job 👍 on the project 🎉! See you tomorrow 😀"
+for found in emoji.emoji_list(message):
+    print(found["emoji"], "at position", found["match_start"])
+
+print(emoji.replace_emoji(message, replace="*"))
+print(emoji.is_emoji("🐍"), emoji.is_emoji("x"))
+` },
+	],
+	cowsay: [
+		{ file: "everyone_talks.py", title: "Every character", code: `import cowsay
+
+for name in cowsay.char_names:
+    print(cowsay.get_output_string(name, f"I'm {name}!"))
+` },
+	],
+	faker: [
+		{ file: "class_list_csv.py", title: "Make a practice data file", code: `# A made-up class list with marks, to practise reading CSV files.
+import csv
+import random
+
+from faker import Faker
+
+Faker.seed(7)
+random.seed(7)
+fake = Faker()
+
+with open("class_list.csv", "w", newline="") as f:
+    writer = csv.writer(f)
+    writer.writerow(["name", "email", "birthday", "mark"])
+    for _ in range(20):
+        writer.writerow([fake.name(), fake.email(), fake.date_of_birth(minimum_age=15, maximum_age=18), random.randint(40, 100)])
+
+print(open("class_list.csv").read())
+` },
+		{ file: "other_countries.py", title: "Data from other countries", code: `from faker import Faker
+
+Faker.seed(3)
+for locale in ["fr_FR", "ja_JP", "es_MX", "de_DE"]:
+    fake = Faker(locale)
+    print(f"{locale}: {fake.name()}, {fake.city()}")
+` },
+	],
+	pyyaml: [
+		{ file: "game_save.py", title: "Save and load a game", code: `import yaml
+
+game = {"player": "Ada", "level": 3, "lives": 2, "inventory": ["key", "map", "torch"]}
+with open("savegame.yaml", "w") as f:
+    yaml.safe_dump(game, f)
+print("Saved:")
+print(open("savegame.yaml").read())
+
+with open("savegame.yaml") as f:
+    loaded = yaml.safe_load(f)
+print("Loaded:", loaded["player"], "on level", loaded["level"], "with", len(loaded["inventory"]), "items")
+` },
+	],
+	pytest: [
+		{ file: "test_many_cases.py", title: "Many cases, one test (parametrize)", code: `import pytest
+
+
+def grade(mark):
+    if mark >= 80:
+        return "A"
+    if mark >= 65:
+        return "B"
+    if mark >= 50:
+        return "C"
+    return "F"
+
+
+@pytest.mark.parametrize("mark, expected", [(95, "A"), (80, "A"), (79, "B"), (65, "B"), (50, "C"), (49, "F"), (0, "F")])
+def test_grade(mark, expected):
+    assert grade(mark) == expected
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
+` },
+	],
+};
+
+// ---- more guides --------------------------------------------------------------------------------------
+DOCS.push(
+	{
+		name: "scipy", import: "scipy", link: "https://docs.scipy.org/doc/scipy/tutorial/index.html",
+		what: "Science and engineering math on top of numpy: statistics, finding the best value, integrals, and more.",
+		how: [
+			"Import the part you need: <code>from scipy import stats</code>, <code>optimize</code>, <code>integrate</code>.",
+			"<code>stats.linregress(x, y)</code> fits a line; <code>stats.describe(data)</code> summarizes.",
+			"<code>optimize.minimize_scalar(f)</code> finds where a function is smallest.",
+		],
+		examples: [
+			{ file: "line_fit.py", title: "Fit a line and predict", code: `from scipy import stats
+
+hours = [1, 2, 3, 4, 5, 6]
+marks = [55, 61, 64, 70, 74, 81]
+
+fit = stats.linregress(hours, marks)
+print(f"mark = {fit.slope:.1f} x hours + {fit.intercept:.1f}")
+print(f"How well it fits (r squared): {fit.rvalue**2:.3f}")
+print("Predicted mark for 8 hours:", round(fit.slope * 8 + fit.intercept))
+` },
+			{ file: "best_value.py", title: "Find the best value", code: `from scipy import integrate, optimize
+
+
+# A fence of 100 m makes a rectangle against a wall: which width gives the most area?
+def minus_area(width):
+    length = 100 - 2 * width
+    return -(width * length)  # minimize the negative = maximize the area
+
+
+best = optimize.minimize_scalar(minus_area, bounds=(0, 50), method="bounded")
+print(f"Best width: {best.x:.1f} m, area: {-best.fun:.0f} m²")
+
+area, _ = integrate.quad(lambda x: x**2, 0, 3)  # the area under x² from 0 to 3
+print("Integral of x² from 0 to 3:", round(area, 3))
+` },
+		],
+	},
+	{
+		name: "networkx", import: "networkx", link: "https://networkx.org/documentation/stable/tutorial.html",
+		what: "Networks (graphs): things and the links between them, like friends, maps and routes, with ready-made algorithms.",
+		how: [
+			"<code>G = nx.Graph()</code>, then <code>G.add_edge(\"a\", \"b\")</code>; add <code>weight=</code> for distances.",
+			"<code>nx.shortest_path(G, a, b)</code>, <code>G.degree</code>, <code>nx.connected_components(G)</code>…",
+			"<code>nx.draw(G, with_labels=True)</code> draws it with matplotlib (install that too).",
+		],
+		examples: [
+			{ file: "friends.py", title: "Who knows whom", code: `import networkx as nx
+
+G = nx.Graph()
+G.add_edges_from([
+    ("Ada", "Grace"), ("Grace", "Alan"), ("Alan", "Linus"),
+    ("Ada", "Guido"), ("Guido", "Linus"), ("Margaret", "Katherine"),
+])
+print("Ada's friends:", list(G.neighbors("Ada")))
+print("Most friends:", max(G.degree, key=lambda pair: pair[1]))
+print("From Ada to Linus:", " -> ".join(nx.shortest_path(G, "Ada", "Linus")))
+print("Groups:", [sorted(group) for group in nx.connected_components(G)])
+` },
+			{ file: "routes.py", title: "Shortest route on a map, drawn", gui: true, code: `import networkx as nx
+
+roads = [("Home", "School", 4), ("Home", "Park", 2), ("Park", "School", 1), ("School", "Library", 3), ("Park", "Library", 6)]
+G = nx.Graph()
+G.add_weighted_edges_from(roads)  # (from, to, km)
+
+route = nx.shortest_path(G, "Home", "Library", weight="weight")
+km = nx.shortest_path_length(G, "Home", "Library", weight="weight")
+print("Shortest route:", " -> ".join(route), f"({km} km)")
+
+try:
+    import matplotlib.pyplot as plt
+
+    pos = nx.spring_layout(G, seed=1)
+    nx.draw(G, pos, with_labels=True, node_color="lightblue", node_size=1600)
+    nx.draw_networkx_edge_labels(G, pos, edge_labels=nx.get_edge_attributes(G, "weight"))
+    plt.show()
+except ImportError:
+    print("(Install matplotlib to see it drawn.)")
+` },
+		],
+	},
+	{
+		name: "openpyxl", import: "openpyxl", link: "https://openpyxl.readthedocs.io/en/stable/tutorial.html",
+		what: "Reads and writes Excel spreadsheets (.xlsx), formulas and formatting included.",
+		how: [
+			"<code>wb = Workbook()</code>, <code>ws = wb.active</code>, then <code>ws.append([...])</code> adds a row; <code>wb.save(\"file.xlsx\")</code>.",
+			"<code>load_workbook(\"file.xlsx\")</code> opens one; <code>ws[\"B2\"].value</code> or <code>ws.iter_rows(values_only=True)</code> reads it.",
+			"Download the .xlsx from Files to open it in Excel or Google Sheets.",
+		],
+		examples: [
+			{ file: "make_spreadsheet.py", title: "Make a spreadsheet with a formula", code: `from openpyxl import Workbook
+from openpyxl.styles import Font
+
+wb = Workbook()
+ws = wb.active
+ws.title = "Marks"
+ws.append(["Name", "Test 1", "Test 2", "Average"])
+for cell in ws[1]:
+    cell.font = Font(bold=True)
+
+students = [("Ada", 91, 88), ("Grace", 78, 84), ("Alan", 85, 90)]
+for row, (name, t1, t2) in enumerate(students, start=2):
+    ws.append([name, t1, t2, f"=AVERAGE(B{row}:C{row})"])  # Excel works it out
+
+wb.save("marks.xlsx")
+print("Saved marks.xlsx: download it from Files to open it in Excel.")
+` },
+			{ file: "read_spreadsheet.py", title: "Read a spreadsheet", code: `from openpyxl import Workbook, load_workbook
+
+# Make one to read (or upload your own .xlsx in Files).
+wb = Workbook()
+wb.active.append(["Item", "Price", "Qty"])
+for item in [("Pencil", 0.5, 10), ("Notebook", 2.25, 3), ("Ruler", 1.1, 2)]:
+    wb.active.append(item)
+wb.save("shopping.xlsx")
+
+ws = load_workbook("shopping.xlsx").active
+total = 0
+for item, price, qty in ws.iter_rows(min_row=2, values_only=True):
+    print(f"{item:10} {qty} x {price:.2f} = {price * qty:.2f}")
+    total += price * qty
+print("Total:", round(total, 2))
+` },
+		],
+	},
+	{
+		name: "fpdf2", import: "fpdf", link: "https://py-pdf.github.io/fpdf2/Tutorial.html",
+		what: "Makes PDF files: text, shapes, tables and images, page by page.",
+		how: [
+			"Installed as <code>fpdf2</code>, imported as <code>fpdf</code>: <code>from fpdf import FPDF</code>.",
+			"<code>pdf.add_page()</code>, <code>pdf.set_font(\"Helvetica\", size=12)</code>, <code>pdf.cell(...)</code> / <code>pdf.multi_cell(...)</code> write text; <code>pdf.output(\"file.pdf\")</code> saves.",
+			"Download the PDF from Files to open it.",
+		],
+		examples: [
+			{ file: "certificate.py", title: "A certificate", code: `from fpdf import FPDF
+
+name = "Ada Lovelace"
+
+pdf = FPDF(orientation="landscape")
+pdf.add_page()
+pdf.set_line_width(2)
+pdf.rect(10, 10, 277, 190)  # a border
+pdf.set_font("Helvetica", "B", 36)
+pdf.cell(0, 50, "Certificate of Achievement", align="C", new_x="LMARGIN", new_y="NEXT")
+pdf.set_font("Helvetica", "", 18)
+pdf.cell(0, 12, "This certifies that", align="C", new_x="LMARGIN", new_y="NEXT")
+pdf.set_font("Helvetica", "B", 30)
+pdf.cell(0, 25, name, align="C", new_x="LMARGIN", new_y="NEXT")
+pdf.set_font("Helvetica", "", 18)
+pdf.cell(0, 12, "finished the Python course.", align="C")
+pdf.output("certificate.pdf")
+print("Saved certificate.pdf: download it from Files.")
+` },
+			{ file: "report_table.py", title: "A report with a table", code: `from fpdf import FPDF
+
+rows = [("Name", "Mark", "Grade"), ("Ada", "91", "A"), ("Grace", "78", "B"), ("Alan", "85", "A")]
+
+pdf = FPDF()
+pdf.add_page()
+pdf.set_font("Helvetica", "B", 20)
+pdf.cell(0, 14, "Class report", new_x="LMARGIN", new_y="NEXT")
+pdf.set_font("Helvetica", size=12)
+with pdf.table() as table:
+    for data_row in rows:
+        row = table.row()
+        for value in data_row:
+            row.cell(value)
+pdf.output("report.pdf")
+print("Saved report.pdf")
+` },
+		],
+	},
+	{
+		name: "markdown", import: "markdown", link: "https://python-markdown.github.io/",
+		what: "Turns Markdown (the simple text format with # headings and **bold**) into HTML for web pages.",
+		how: ["<code>markdown.markdown(text)</code> returns HTML.", "Extensions add more: <code>extensions=[\"tables\"]</code>."],
+		examples: [
+			{ file: "to_html.py", title: "Markdown to a web page", code: `import markdown
+
+notes = """
+# My Python notes
+
+**Lists** keep things in order: \`[1, 2, 3]\`
+
+| Type | Example |
+|------|---------|
+| int  | 42      |
+| str  | "hi"    |
+"""
+html = markdown.markdown(notes, extensions=["tables"])
+print(html)
+
+with open("notes.html", "w") as f:
+    f.write("<!doctype html><meta charset=utf-8><title>Notes</title>" + html)
+print("Saved notes.html: download it from Files and open it in a browser.")
+` },
+		],
+	},
+	{
+		name: "arrow", import: "arrow", link: "https://arrow.readthedocs.io/en/latest/guide.html",
+		what: "Dates and times made friendly: now, time zones, adding days, and \"in 3 days\" wording.",
+		how: [
+			"<code>arrow.now()</code>, <code>arrow.get(\"2025-06-30\")</code>; <code>.shift(days=+7)</code> moves it.",
+			"<code>.format(\"dddd D MMMM YYYY\")</code> writes it out; <code>.humanize()</code> says \"in 2 weeks\".",
+			"<code>.to(\"Asia/Tokyo\")</code> changes the time zone.",
+		],
+		examples: [
+			{ file: "dates.py", title: "Now, later, and in words", code: `import arrow
+
+now = arrow.now()
+print("Now:", now.format("dddd D MMMM YYYY, HH:mm"))
+
+due = now.shift(days=+10)
+print("Due:", due.format("ddd D MMM"), "-", due.humanize())
+
+print("In Tokyo it is", now.to("Asia/Tokyo").format("HH:mm"))
+print("In New York it is", now.to("America/New_York").format("HH:mm"))
+` },
+			{ file: "countdown.py", title: "Countdown to a date", code: `import arrow
+
+today = arrow.now().floor("day")
+year = today.year
+event = arrow.get(f"{year}-12-25").replace(tzinfo=today.tzinfo)
+if event < today:
+    event = event.shift(years=1)
+
+days = (event - today).days
+print(f"{days} days until {event.format('D MMMM YYYY')} ({event.humanize(today)})")
+print("That's", days // 7, "weeks and", days % 7, "days.")
+` },
+		],
+	},
+	{
+		name: "questionary", import: "questionary", link: "https://questionary.readthedocs.io/en/stable/pages/quickstart.html",
+		what: "Nice questions in the terminal: menus you choose from with the arrow keys, yes/no, checkboxes and text.",
+		how: [
+			"<code>questionary.select(\"Pick one\", choices=[...]).ask()</code> returns the choice.",
+			"Also <code>text</code>, <code>confirm</code>, <code>checkbox</code>, <code>password</code>.",
+			"Run it, then answer in the Output tab: arrow keys and Enter.",
+		],
+		examples: [
+			{ file: "menu.py", title: "A menu, a question, a yes/no", keys: ["\u001b[B", "\r", "Ada\r", "y"], code: `import questionary
+
+size = questionary.select("What size pizza?", choices=["Small", "Medium", "Large"]).ask()
+name = questionary.text("Name for the order?").ask()
+extra = questionary.confirm("Extra cheese?").ask()
+
+print(f"{name}: a {size.lower()} pizza{' with extra cheese' if extra else ''}.")
+` },
+			{ file: "quiz.py", title: "A multiple-choice quiz", keys: ["\u001b[B", "\r", "\u001b[B", "\u001b[B", "\r"], code: `import questionary
+
+questions = [
+    ("What does len([1, 2, 3]) give?", ["2", "3", "4"], "3"),
+    ("Which keyword starts a loop?", ["if", "def", "for"], "for"),
+]
+score = 0
+for question, choices, answer in questions:
+    choice = questionary.select(question, choices=choices).ask()
+    if choice == answer:
+        score += 1
+        print("Right!")
+    else:
+        print("Not quite: it's", answer)
+print(f"Score: {score}/{len(questions)}")
+` },
+		],
+	},
+	{
+		name: "customtkinter", import: "customtkinter", link: "https://customtkinter.tomschimansky.com/documentation/",
+		what: "Modern-looking tkinter: the same way of building windows, with nicer buttons, entries and sliders, and dark mode.",
+		how: [
+			"<code>app = ctk.CTk()</code> instead of <code>tk.Tk()</code>; widgets are <code>ctk.CTkButton</code>, <code>CTkEntry</code>, <code>CTkLabel</code>, <code>CTkSlider</code>…",
+			"Place them with <code>.pack()</code> or <code>.grid()</code>, as in tkinter; <code>command=</code> runs a function.",
+			"<code>ctk.set_appearance_mode(\"dark\")</code> or <code>\"light\"</code>.",
+		],
+		examples: [
+			{ file: "greeter.py", title: "A small app: type, click, answer", gui: true, code: `import customtkinter as ctk
+
+ctk.set_appearance_mode("dark")
+app = ctk.CTk()
+app.title("Greeter")
+app.geometry("320x200")
+
+
+def greet():
+    answer.configure(text=f"Hello, {entry.get() or 'stranger'}!")
+
+
+entry = ctk.CTkEntry(app, placeholder_text="Your name")
+entry.pack(pady=(24, 8))
+ctk.CTkButton(app, text="Say hello", command=greet).pack(pady=8)
+answer = ctk.CTkLabel(app, text="", font=("DejaVu Sans", 18))
+answer.pack(pady=8)
+app.mainloop()
+` },
+			{ file: "converter.py", title: "A converter with a slider", gui: true, code: `import customtkinter as ctk
+
+app = ctk.CTk()
+app.title("Temperature")
+app.geometry("360x180")
+
+label = ctk.CTkLabel(app, text="", font=("DejaVu Sans", 20))
+label.pack(pady=20)
+
+
+def changed(celsius):
+    label.configure(text=f"{celsius:.0f} °C = {celsius * 9 / 5 + 32:.0f} °F")
+
+
+slider = ctk.CTkSlider(app, from_=-30, to=50, command=changed)
+slider.pack(fill="x", padx=30)
+slider.set(20)
+changed(20)
+app.mainloop()
+` },
+		],
+	},
+	{
+		name: "pyjokes", import: "pyjokes", link: "https://pyjok.es/",
+		what: "One-line programmer jokes, for programs that need a bit of fun.",
+		how: ["<code>pyjokes.get_joke()</code> returns one; <code>get_jokes()</code> returns them all.", "<code>category=\"neutral\"</code> or <code>\"chuck\"</code>."],
+		examples: [
+			{ file: "jokes.py", title: "Jokes, one or many", code: `import random
+
+import pyjokes
+
+print(pyjokes.get_joke())
+print()
+jokes = pyjokes.get_jokes(category="neutral")
+print("There are", len(jokes), "jokes. Three of them:")
+for joke in random.sample(jokes, 3):
+    print("-", joke)
+` },
+		],
+	},
+	{
+		name: "icecream", import: "icecream", link: "https://github.com/gruns/icecream",
+		what: "Better debugging prints: ic(x) prints the expression and its value, so you see what's going on.",
+		how: ["<code>from icecream import ic</code>, then <code>ic(variable)</code> or <code>ic(function(x))</code>.", "<code>ic()</code> alone prints the line it's on; <code>ic.disable()</code> turns them off."],
+		examples: [
+			{ file: "debug_prints.py", title: "See values while the program runs", code: `from icecream import ic
+
+
+def average(numbers):
+    ic(numbers)
+    total = sum(numbers)
+    ic(total, len(numbers))
+    return total / len(numbers)
+
+
+marks = [72, 85, 90]
+ic(average(marks))
+ic(marks[0] > 80)
+
+ic()  # which line ran
+` },
+		],
+	},
+);
+
+for (const d of DOCS) d.examples.push(...(MORE[d.name] ?? []));
+
+/** The guides, grouped. */
+export const GROUPS: Array<{ title: string; names: string[] }> = [
+	{ title: "Internet", names: ["requests", "beautifulsoup4"] },
+	{ title: "Numbers & data", names: ["numpy", "pandas", "scipy", "sympy", "networkx"] },
+	{ title: "Charts & pictures", names: ["matplotlib", "pillow", "qrcode"] },
+	{ title: "Games & apps", names: ["pygame", "customtkinter"] },
+	{ title: "Terminal", names: ["rich", "colorama", "termcolor", "tabulate", "tqdm", "questionary"] },
+	{ title: "Fun with text", names: ["pyfiglet", "art", "emoji", "cowsay", "faker", "pyjokes"] },
+	{ title: "Files", names: ["pyyaml", "openpyxl", "fpdf2", "markdown"] },
+	{ title: "Dates", names: ["arrow"] },
+	{ title: "Testing & debugging", names: ["pytest", "icecream"] },
+];
+export const groupOf = (name: string) => GROUPS.find((g) => g.names.includes(norm(name)))?.title;
 
 const BY_NAME = new Map(DOCS.map((d) => [norm(d.name), d]));
 export const docFor = (name: string) => BY_NAME.get(norm(name));

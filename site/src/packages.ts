@@ -3,28 +3,37 @@
 // which starts fresh on each visit, so the list is kept in this browser and put
 // back after boot (the files come from the browser's cache, so that's quick).
 import type { KernelHandle } from "unkernel";
-import { DOCS, docFor, norm } from "./pkgdocs.ts";
+import { DOCS, GROUPS, docFor, groupOf, norm } from "./pkgdocs.ts";
 
-interface Pkg { name: string; version: string; alpine?: boolean }
+interface Pkg { name: string; version: string; alpine?: boolean; requires?: string[] }
 const KEY = "pyide:packages";
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const SITE = "$(python3 -c 'import site; print(site.getusersitepackages())')";
 // What's in ~/.local, as pip list --user --format=json would say (pip itself takes seconds to start here).
-// ...and the packages from Alpine that guest/pip.sh installs for ones PyPI has no build of here.
+// ...and the packages from Alpine that guest/pip.sh installs for ones PyPI has no build of here, what each
+// needs, and which were asked for by name (guest/pip.sh keeps that list).
+const REQ = "/home/user/.local/share/ide-requested";
 const LIST = `
-import importlib.metadata as m, json, site
-out = [{"name": d.name, "version": d.version} for d in m.distributions(path=[site.getusersitepackages()])]
-have = {p["name"].lower() for p in out}
-for n in ("matplotlib", "pygame"):
-    if n not in have:
-        try: out.append({"name": n, "version": m.version(n), "alpine": True})
+import importlib.metadata as m, json, re, site
+n = lambda s: re.sub(r"[-_.]+", "-", s).lower()
+def needs(d):
+    return [n(re.split(r"[ ;<>=!~\\[(]", r, maxsplit=1)[0]) for r in (d.requires or []) if "extra ==" not in r]
+out = [{"name": d.name, "version": d.version, "requires": needs(d)} for d in m.distributions(path=[site.getusersitepackages()])]
+have = {n(p["name"]) for p in out}
+for name in ("matplotlib", "pygame"):
+    if name not in have:
+        try: out.append({"name": name, "version": m.version(name), "alpine": True, "requires": []})
         except m.PackageNotFoundError: pass
-print(json.dumps(out))`;
+try: requested = open("${REQ}").read().split()
+except OSError: requested = []
+print(json.dumps({"pkgs": out, "requested": requested}))`;
 
 export class Packages {
 	readonly el: HTMLElement;
 	private vm?: KernelHandle;
 	private pkgs: Pkg[] = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+	/** Asked for by name (the rest is what they needed). */
+	private requested: string[] = JSON.parse(localStorage.getItem(KEY + ":requested") ?? "[]");
 	private busy = false;
 	private stamp = "";
 	private input: HTMLInputElement;
@@ -69,16 +78,50 @@ export class Packages {
 		this.render();
 	}
 
-	private save() { localStorage.setItem(KEY, JSON.stringify(this.pkgs)); }
+	private save() { localStorage.setItem(KEY, JSON.stringify(this.pkgs)); localStorage.setItem(KEY + ":requested", JSON.stringify(this.requested)); }
+
+	/** The packages asked for by name (or that nothing else needs), each with what it needs that nothing
+	 *  else listed brought in. */
+	private tree(): Array<{ pkg: Pkg; deps: Pkg[] }> {
+		const by = new Map(this.pkgs.map((p) => [norm(p.name), p]));
+		const neededBy = new Set(this.pkgs.flatMap((p) => p.requires ?? []).filter((r) => by.has(r)));
+		const req = new Set(this.requested);
+		const tops = this.pkgs.filter((p) => req.has(norm(p.name)) || !neededBy.has(norm(p.name)));
+		const topSet = new Set(tops.map((p) => norm(p.name)));
+		const claimed = new Set<string>();
+		return tops.map((pkg) => {
+			const deps: Pkg[] = [];
+			const walk = (name: string) => {
+				for (const r of by.get(name)?.requires ?? []) {
+					if (!by.has(r) || topSet.has(r) || claimed.has(r)) continue;
+					claimed.add(r);
+					deps.push(by.get(r)!);
+					walk(r);
+				}
+			};
+			walk(norm(pkg.name));
+			return { pkg, deps: deps.sort((a, b) => a.name.localeCompare(b.name)) };
+		});
+	}
 
 	private render(note = "") {
-		this.list.innerHTML = note ? `<p class="small">${esc(note)}</p>` : this.pkgs.length
-			? this.pkgs.map((p) => `<div class="pkg"><b>${esc(p.name)}</b><span class="ver">${esc(p.version)}</span>${p.alpine ? `<span class="tag" title="PyPI has no build of it for this system: it comes from Alpine Linux">Alpine</span>` : ""}<span class="spacer"></span>${docFor(p.name) ? `<button class="btn small" data-doc="${esc(p.name)}" title="What it does, with examples">Docs</button>` : ""}<button class="btn ghost small" data-rm="${esc(p.name)}" title="Uninstall ${esc(p.name)}" ${this.busy ? "disabled" : ""}>Remove</button></div>`).join("")
+		const row = ({ pkg: p, deps }: { pkg: Pkg; deps: Pkg[] }) => `<div class="pkg"><b>${esc(p.name)}</b><span class="ver">${esc(p.version)}</span>${p.alpine ? `<span class="tag" title="PyPI has no build of it for this system: it comes from Alpine Linux">Alpine</span>` : ""}<span class="spacer"></span>${docFor(p.name) ? `<button class="btn small" data-doc="${esc(p.name)}" title="What it does, with examples">Docs</button>` : ""}<button class="btn ghost small" data-rm="${esc(p.name)}" title="Uninstall ${esc(p.name)}${deps.length ? ` and the ${deps.length} package${deps.length === 1 ? "" : "s"} it needs` : ""}" ${this.busy ? "disabled" : ""}>Remove</button></div>`
+			+ (deps.length ? `<div class="pkg-deps" title="Installed because ${esc(p.name)} needs them">needs ${deps.map((d) => `<span title="${esc(d.name)} ${esc(d.version)}">${esc(d.name)}</span>`).join(", ")}</div>` : "");
+		const tree = this.tree();
+		const groups = new Map<string, typeof tree>();
+		for (const t of tree.sort((a, b) => a.pkg.name.localeCompare(b.pkg.name))) {
+			const g = groupOf(t.pkg.name) ?? "Other";
+			groups.set(g, [...(groups.get(g) ?? []), t]);
+		}
+		const order = [...GROUPS.map((g) => g.title), "Other"].filter((g) => groups.has(g));
+		this.list.innerHTML = note ? `<p class="small">${esc(note)}</p>` : tree.length
+			? order.map((g) => `<div class="pkg-group">${order.length > 1 || g !== "Other" ? `<h4>${esc(g)}</h4>` : ""}${groups.get(g)!.map(row).join("")}</div>`).join("")
 			: `<p class="small">None yet: just the standard library.</p>`;
 		const have = new Set(this.pkgs.map((p) => norm(p.name)));
-		const left = DOCS.filter((d) => !have.has(norm(d.name)));
+		const dis = this.busy || !this.vm ? "disabled" : "";
+		const left = GROUPS.map((g) => ({ ...g, names: g.names.filter((n) => !have.has(n)) })).filter((g) => g.names.length);
 		this.el.querySelector(".pkg-suggest")!.innerHTML = left.length
-			? `<p class="small">Install one to see its guide:</p><div class="chips">${left.map((d) => `<button class="chip" data-add="${esc(d.name)}" title="${esc(d.what.replace(/<[^>]+>/g, ""))}" ${this.busy || !this.vm ? "disabled" : ""}>${esc(d.name)}</button>`).join("")}</div>`
+			? `<p class="small">Click one to install it and see its guide.</p>` + left.map((g) => `<div class="chip-group"><span class="chip-title">${esc(g.title)}</span><div class="chips">${g.names.map((n) => { const d = docFor(n)!; return `<button class="chip" data-add="${esc(d.name)}" title="${esc(d.what.replace(/<[^>]+>/g, ""))}" ${dis}>${esc(d.name)}</button>`; }).join("")}</div></div>`).join("")
 			: `<p class="small">All of them are installed.</p>`;
 		this.el.querySelector<HTMLButtonElement>("form button")!.disabled = this.busy || !this.vm;
 	}
@@ -117,9 +160,14 @@ export class Packages {
 		if (ok) this.input.value = "";
 	}
 
+	/** Remove a package, and what it needed that nothing else still needs. */
 	async uninstall(name: string) {
 		if (this.busy || !this.vm) return;
-		await this.pip(["uninstall", "-y", name], `Removing ${name}`);
+		const tree = this.tree();
+		const me = tree.find((t) => norm(t.pkg.name) === norm(name));
+		const keep = new Set(tree.filter((t) => t !== me).flatMap((t) => [norm(t.pkg.name), ...t.deps.map((d) => norm(d.name))]));
+		const deps = (me?.deps ?? []).map((d) => d.name).filter((d) => !keep.has(norm(d)));
+		await this.pip(["uninstall", "-y", name, ...deps], `Removing ${name}${deps.length ? ` and ${deps.length} package${deps.length === 1 ? "" : "s"} it needed` : ""}`);
 	}
 
 	/** Read what's installed in ~/.local (after pip ran, here or in the Shell). */
@@ -127,7 +175,9 @@ export class Packages {
 		if (!this.vm) return;
 		const r = await this.vm.exec("python3", ["-c", LIST]);
 		if (r.exitCode !== 0) return;
-		this.pkgs = (JSON.parse(r.stdout || "[]") as Pkg[]).sort((a, b) => a.name.localeCompare(b.name));
+		const got = JSON.parse(r.stdout || "{}") as { pkgs: Pkg[]; requested: string[] };
+		this.pkgs = got.pkgs.sort((a, b) => a.name.localeCompare(b.name));
+		this.requested = got.requested;
 		this.save();
 		this.stamp = await this.siteStamp();
 		this.render();
@@ -149,8 +199,9 @@ export class Packages {
 		this.vm = vm;
 		if (!this.pkgs.length) { this.stamp = await this.siteStamp(); this.render(); return; }
 		const want = this.pkgs.map((p) => `${p.name}==${p.version}`);
+		await vm.exec("sh", ["-c", `mkdir -p "$(dirname ${REQ})" && cat > ${REQ}`], { input: this.requested.join("\n") + "\n" }).catch(() => {});
 		this.setBusy(true, `Putting back your packages (${this.pkgs.map((p) => p.name).join(", ")})…`);
-		const r = await vm.exec("pip", ["install", "--no-deps", "-q", ...want], { signal: AbortSignal.timeout(600_000) }).catch((e) => ({ exitCode: 1, stdout: "", stderr: String(e) }));
+		const r = await vm.exec("pip", ["install", "--no-deps", "-q", ...want], { env: { IDE_NO_RECORD: "1" }, signal: AbortSignal.timeout(600_000) }).catch((e) => ({ exitCode: 1, stdout: "", stderr: String(e) }));
 		if (r.exitCode !== 0) {
 			this.log.hidden = false;
 			this.log.className = "pkg-log bad";

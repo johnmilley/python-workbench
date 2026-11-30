@@ -62,7 +62,19 @@ for (const d of DOCS) {
 		await sh(`mkdir -p ${dir} && cat > ${dir}/${ex.file}`, ex.code);
 		const s = Date.now();
 		let ok: boolean, detail: string;
-		if (ex.gui && !/matplotlib/.test(ex.code)) {
+		if (ex.keys) {
+			// An interactive one: run it on a terminal and type the answers.
+			const pty = await vm.spawn("python3", ["/opt/ide/run.py", `${dir}/${ex.file}`], { cwd: dir, cols: 100, rows: 30, env: { TERM: "xterm-256color" } });
+			let screen = "";
+			void pty.output.pipeTo(new WritableStream({ write: (b) => { screen += new TextDecoder().decode(b); } })).catch(() => {});
+			await new Promise((r) => setTimeout(r, 4000));
+			for (const k of ex.keys) { await pty.write(new TextEncoder().encode(k)).catch(() => {}); await new Promise((r) => setTimeout(r, 1500)); }
+			const timer = setTimeout(() => pty.kill("KILL"), 30000);
+			await pty.ended.catch(() => {});
+			clearTimeout(timer);
+			const text = screen.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/\r/g, "");
+			ok = pty.exitCode === 0; detail = text.trim().split("\n").filter(Boolean).slice(-2).join(" | ").slice(0, 160);
+		} else if (ex.gui && !/matplotlib/.test(ex.code)) {
 			// A window program: it passes when its window opens.
 			const before = hl.windows().length;
 			const run = sh(`cd ${dir} && DISPLAY=:0 SDL_AUDIODRIVER=dummy SDL_FRAMEBUFFER_ACCELERATION=0 timeout 60 python3 /opt/ide/run.py ${ex.file} 2>&1`, undefined, 90_000);

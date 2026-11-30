@@ -9,6 +9,20 @@ real() { exec python3 -m pip "$@"; }
 case "$1" in install|uninstall) ;; *) real "$@" ;; esac
 cmd=$1; shift
 
+# Remember which packages were asked for by name (the Packages window lists the rest as what
+# they needed). Not for the page's own reinstall after a reload (IDE_NO_RECORD).
+REQ="$HOME/.local/share/ide-requested"
+record() {
+	[ -n "$IDE_NO_RECORD" ] && return
+	mkdir -p "$(dirname "$REQ")"; touch "$REQ"
+	for a in "$@"; do
+		case "$a" in -*) continue ;; esac
+		n=$(printf %s "$a" | tr 'A-Z_.' 'a-z--' | sed 's/[<>=!~;\[ ].*//')
+		[ -n "$n" ] || continue
+		if [ "$cmd" = install ]; then grep -qx "$n" "$REQ" || echo "$n" >> "$REQ"; else sed -i "/^$n\$/d" "$REQ"; fi
+	done
+}
+
 # Packages PyPI has no build of for this system come from Alpine instead (served by the
 # workbench's site at http://apk.lab/), installed for everyone in the VM.
 extra() {
@@ -31,10 +45,11 @@ if [ -n "$apks" ]; then
 		sudo -n apk del -q $apks || exit $?
 		for p in $apks; do echo " - ${p#py3-} (Alpine)"; done
 	fi
+	all="$*"
 	eval "set -- $rest"
 	# Only flags left: nothing more to do.
 	only_flags=1; for a in "$@"; do case "$a" in -*) ;; *) only_flags=0 ;; esac; done
-	[ $only_flags = 1 ] && exit 0
+	if [ $only_flags = 1 ]; then eval "record $all"; exit 0; fi
 fi
 args=""
 for a in "$@"; do
@@ -49,6 +64,7 @@ done
 eval "set -- $args"
 uv pip "$cmd" --prefix "$HOME/.local" "$@"
 status=$?
+[ $status = 0 ] && record "$@" $apks
 # Byte-compile what came in afterwards, in the background: compiling is most of an
 # install's time here, and a program that imports the package first does it itself.
 if [ "$cmd" = install ] && [ $status = 0 ]; then
