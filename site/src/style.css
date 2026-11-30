@@ -302,3 +302,27 @@ dialog .small { color: var(--faint); font-size: 12px; }
 .ex-code { margin: 0; padding: 9px 11px; max-height: 260px; overflow: auto; background: var(--editor-bg); font: 12px/1.5 var(--font-mono); white-space: pre; }
 .ex-acts { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-top: 1px solid var(--line); }
 .ex-acts .path { margin-left: auto; color: var(--faint); font-family: var(--font-mono); font-size: 11px; }
+
+/* The editor split */
+#panes { flex: 1; min-height: 0; display: flex; }
+#panes > #editor { flex: 1 1 0; }
+#panes.split-right > #editor { flex: 0 0 var(--split-at, 50%); min-width: 0; }
+#panes.split-down { flex-direction: column; }
+#panes.split-down > #editor { flex: 0 0 var(--split-at, 50%); min-height: 0; }
+#pane2 { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#pane-split { flex: none; background: var(--line); }
+#panes.split-right > #pane-split { width: 4px; cursor: col-resize; }
+#panes.split-down > #pane-split { height: 4px; cursor: row-resize; }
+#pane-split:hover { background: var(--accent); }
+.pane2-head { flex: none; display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 4px 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.pane2-head select { max-width: 70%; font: 12.5px var(--font-mono); color: var(--fg); background: var(--editor-bg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+#editor2 { flex: 1; min-height: 0; position: relative; }
+#editor2 .cm-editor { position: absolute; inset: 0; }
+#editor2 .cm-editor.cm-focused { outline: none; }
+.win-tools .btn.icon.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+/* Saving to a folder */
+.files-note .linkish { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+.files-note .ok { color: var(--ok); }
+.files-note.folder-needs-permission, .files-note.folder-error { color: var(--warn); }
+.files-note b { color: var(--muted); font-weight: 600; }

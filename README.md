@@ -7,8 +7,8 @@ to write, run, understand and debug programs.
 
 | Tool | What it does |
 | --- | --- |
-| Files | Create, rename, delete, upload; download one file or everything as a .zip. Saved in the browser as you type. Files a program writes (or the Shell makes) show up here. |
-| Editor | Python highlighting, autocomplete, auto-indent (4 spaces), bracket matching, comment toggling, find and replace, one tab per file. |
+| Files | Create, rename, delete, upload; download one file or everything as a .zip. Saved in the browser as you type, and, in Chrome and Edge, **also in a folder on the computer** (Documents, OneDrive…) kept in sync both ways. Files a program writes (or the Shell makes) show up here. |
+| Editor | Python highlighting, autocomplete, auto-indent (4 spaces), bracket matching, comment toggling, find and replace, one tab per file. Split side by side or top and bottom, with a second file (or the same one). |
 | Run | **F5**: runs the file in a real terminal, so `input()` just works. **Shift+F5** stops it. |
 | Error helper | When a program crashes, its line turns red and a card explains the error in plain English with things to try (about 40 common errors and messages). The traceback starts at the student's code. |
 | Checker | ruff checks as you type: undefined names, unused imports and variables, syntax errors, `== None`. Messages are reworded for beginners. |
@@ -48,6 +48,17 @@ Also: light and dark themes, separate text sizes for the editor and the terminal
   (which allows cross-origin requests) and rewrites file links to `http://files.lab/`, served from
   files.pythonhosted.org and kept in the browser's Cache Storage (`site/src/net.ts`).
 
+## Keeping students' files safe
+
+Files live in the browser (IndexedDB; the page asks the browser to keep them even when space runs low). Browser
+storage can still go: a cleared browser, a roaming profile reset at logout, another computer. So in Chrome and Edge,
+**Also save to a folder…** at the bottom of Files links the workspace to a folder on the computer, both ways
+(`site/src/folder.ts`): edits here are written there within a second; files changed, added or deleted in the folder
+(another editor, a file copied in) come back within a few seconds; when a file differs on both sides at the start,
+the newer one wins. On a school Windows machine, a folder in Documents or OneDrive follows the student to any
+computer and gets backed up. The browser remembers the folder and asks once per visit to use it again
+(**Reconnect**). Firefox and Safari don't have folder access: there, **Download everything** (.zip) is the copy.
+
 ## Internet (a relay)
 
 A web page can't open network connections, so on its own Linux reaches only PyPI (through the page). For the rest
@@ -63,6 +74,20 @@ switched on and off without restarting Linux, and the page reconnects on the nex
 reaches public addresses only (not the computer it runs on or its network, by default). It sees host names; HTTPS
 stays end to end. Chrome may ask to let the page reach devices on the local network (the relay on localhost).
 A school can run one relay for a class on a server, behind TLS (`wss://…`).
+
+### In a Windows classroom
+
+Each student, after logging in:
+
+1. Opens a terminal (Windows Terminal or Command Prompt) and runs the relay, leaving it open:
+   `npx -p @mercuryworkshop/wisp-js wisp-js-server` (needs [Node.js](https://nodejs.org); the first run downloads it).
+2. Opens the workbench in Chrome or Edge, presses **Internet** → **Connect**, and allows the local network access
+   prompt the first time.
+3. Links **Also save to a folder…** to a folder in Documents or OneDrive the first time; afterwards it's one
+   **Reconnect** click per visit.
+
+Nothing else is installed: Python, the editor and Linux all run in the browser tab. Without step 1, everything but
+internet access works.
 
 ## Building
 

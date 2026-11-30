@@ -69,6 +69,17 @@ const markerDecos = EditorView.decorations.compute([markers], (state) => {
 	return Decoration.set(out, true);
 });
 
+/** The one changed span between two texts (common start and end kept), or null if equal. */
+function diff(a: string, b: string): { from: number; to: number; insert: string } | null {
+	if (a === b) return null;
+	let start = 0;
+	const max = Math.min(a.length, b.length);
+	while (start < max && a.charCodeAt(start) === b.charCodeAt(start)) start++;
+	let end = 0;
+	while (end < max - start && a.charCodeAt(a.length - 1 - end) === b.charCodeAt(b.length - 1 - end)) end++;
+	return { from: start, to: a.length - end, insert: b.slice(start, b.length - end) };
+}
+
 export interface EditorHost {
 	/** ruff check for this text (diagnostics with 1-based rows/cols), or null when Linux isn't ready. */
 	check(path: string, text: string): Promise<Array<{ code: string; message: string; row: number; col: number; endRow: number; endCol: number; severity: "error" | "warning" }> | null>;
@@ -140,13 +151,16 @@ export class Editor {
 		this.view.setState(state);
 	}
 
-	/** The file changed elsewhere (the program wrote it, or the shell): take the new text. */
+	/** The file changed elsewhere (the other pane, a program, the shell, the folder): take the new
+	 *  text, changing only the part that differs, so the cursor and scroll stay put. */
 	replace(path: string, text: string) {
 		if (path === this.path) {
-			if (this.view.state.doc.toString() !== text) this.view.dispatch({ changes: { from: 0, to: this.view.state.doc.length, insert: text } });
+			const c = diff(this.view.state.doc.toString(), text);
+			if (c) this.view.dispatch({ changes: c });
 		} else if (this.states.has(path)) {
 			const s = this.states.get(path)!;
-			if (s.doc.toString() !== text) this.states.set(path, s.update({ changes: { from: 0, to: s.doc.length, insert: text } }).state);
+			const c = diff(s.doc.toString(), text);
+			if (c) this.states.set(path, s.update({ changes: c }).state);
 		}
 	}
 

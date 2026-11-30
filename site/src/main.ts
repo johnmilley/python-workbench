@@ -13,6 +13,7 @@ import { WindowManager } from "./wm.ts";
 import { Packages } from "./packages.ts";
 import { pypiRoutes } from "./net.ts";
 import { Internet } from "./internet.ts";
+import { FolderSync } from "./folder.ts";
 import { Stepper, type Trace } from "./stepper.ts";
 import { explain, type PyError } from "./errors.ts";
 import { zip } from "./zip.ts";
@@ -21,7 +22,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const WORK = "/home/user/work";
 const TURTLE_PORT = 7100;
-const prefs = JSON.parse(localStorage.getItem("pyide:prefs") ?? "{}") as { theme?: string; size?: number; termSize?: number; open?: string[]; active?: string; expanded?: string[] };
+const prefs = JSON.parse(localStorage.getItem("pyide:prefs") ?? "{}") as { theme?: string; size?: number; termSize?: number; split?: "right" | "down"; split2?: string; splitAt?: number; open?: string[]; active?: string; expanded?: string[] };
 const savePrefs = () => localStorage.setItem("pyide:prefs", JSON.stringify(prefs));
 
 // ---- toast and dialogs ---------------------------------------------------------------
@@ -161,11 +162,53 @@ const ws = new Workspace();
 let vm: KernelHandle | undefined;
 const editor = new Editor($("editor"), {
 	check: (path, text) => ruffCheck(path, text),
-	changed: (path, text) => { pendingText.set(path, text); clearTimeout(saveTimer); saveTimer = window.setTimeout(flushEditor, 300); },
+	changed: (path, text) => { editor2.replace(path, text); edited(path, text); },
 	run: () => void run("run"),
 	format: () => void format(),
 });
 let saveTimer = 0;
+function edited(path: string, text: string) { pendingText.set(path, text); clearTimeout(saveTimer); saveTimer = window.setTimeout(flushEditor, 300); }
+
+// ---- the split: a second pane with its own file (or the same one) ------------------------------------
+const editor2 = new Editor($("editor2"), {
+	check: (path, text) => ruffCheck(path, text),
+	changed: (path, text) => { editor.replace(path, text); edited(path, text); },
+	run: () => void run("run"),
+	format: () => toast("Format works on the file in the main pane."),
+});
+const pane2File = $<HTMLSelectElement>("pane2-file");
+const editable = () => ws.paths().filter((p) => !p.endsWith("/") && (isText(p) || typeof ws.get(p)?.data === "string"));
+function showSplit() {
+	const on = !!prefs.split;
+	$("panes").className = on ? `split-${prefs.split}` : "";
+	$("pane2").hidden = $("pane-split").hidden = !on;
+	$("split-right").classList.toggle("on", prefs.split === "right");
+	$("split-down").classList.toggle("on", prefs.split === "down");
+	$("panes").style.setProperty("--split-at", `${(prefs.splitAt ?? 0.5) * 100}%`);
+	if (!on) return;
+	const files = editable();
+	if (!prefs.split2 || !ws.has(prefs.split2)) prefs.split2 = open.find((p) => p !== active) ?? active ?? files[0];
+	pane2File.innerHTML = files.map((p) => `<option${p === prefs.split2 ? " selected" : ""}>${esc(p)}</option>`).join("");
+	if (prefs.split2 && editor2.path !== prefs.split2) editor2.open(prefs.split2, ws.text(prefs.split2));
+}
+function setSplit(dir: "right" | "down" | undefined) { prefs.split = prefs.split === dir ? undefined : dir; savePrefs(); showSplit(); }
+$("split-right").onclick = () => setSplit("right");
+$("split-down").onclick = () => setSplit("down");
+$("pane2-close").onclick = () => setSplit(undefined);
+pane2File.onchange = () => { flushEditor(); prefs.split2 = pane2File.value; savePrefs(); editor2.open(prefs.split2, ws.text(prefs.split2)); };
+$("pane-split").addEventListener("pointerdown", (e) => {
+	const bar = e.currentTarget as HTMLElement;
+	bar.setPointerCapture(e.pointerId);
+	const box = $("panes").getBoundingClientRect();
+	const mv = (ev: PointerEvent) => {
+		const f = prefs.split === "down" ? (ev.clientY - box.top) / box.height : (ev.clientX - box.left) / box.width;
+		prefs.splitAt = Math.min(0.85, Math.max(0.15, f));
+		$("panes").style.setProperty("--split-at", `${prefs.splitAt * 100}%`);
+	};
+	const up = () => { bar.removeEventListener("pointermove", mv); bar.removeEventListener("pointerup", up); savePrefs(); };
+	bar.addEventListener("pointermove", mv);
+	bar.addEventListener("pointerup", up);
+});
 const pendingText = new Map<string, string>();
 function flushEditor() {
 	for (const [p, t] of pendingText) if (ws.text(p) !== t) void ws.write(p, t);
@@ -210,6 +253,7 @@ function renderTabs() {
 }
 
 function renderTree() {
+	if (prefs.split) queueMicrotask(showSplit);
 	const tree = $("tree");
 	const paths = ws.paths();
 	const rows: HTMLElement[] = [];
@@ -287,6 +331,9 @@ async function renameItem(p: string) {
 		const from = p + m.slice(to.length);
 		const i = open.indexOf(isDir ? from : p);
 		if (i >= 0) { open[i] = m; editor.rename(isDir ? from : p, m); if (active === (isDir ? from : p)) active = m; }
+		const old = isDir ? from : p;
+		editor2.rename(old, m);
+		if (prefs.split2 === old) { prefs.split2 = m; savePrefs(); }
 	}
 	renderTabs(); renderTree(); updateTarget();
 }
@@ -338,8 +385,41 @@ const serial = (fn: () => Promise<void>) => (syncing = syncing.then(fn, fn));
 
 ws.onChange = (paths, origin) => {
 	if (origin === "page") { for (const p of paths) toPush.add(p); clearTimeout(pushTimer); pushTimer = window.setTimeout(() => void push(), 250); }
+	folder.changed(paths);
 	renderTree();
 };
+// ---- a folder on the student's computer (Chrome, Edge), kept in sync both ways --------------------------
+const folder = new FolderSync(ws);
+const note = document.querySelector<HTMLElement>(".files-note")!;
+function showFolder() {
+	const n = esc(folder.name);
+	note.className = `files-note folder-${folder.state}`;
+	note.innerHTML = {
+		unsupported: `Saved in this browser as you type. Use ⤓ to keep a copy (this browser can't save to a folder; Chrome and Edge can).`,
+		none: `Saved in this browser as you type. <button class="linkish" data-f="choose" title="Keep your files in a folder on this computer too (Documents, OneDrive…), in sync both ways">Also save to a folder…</button>`,
+		"needs-permission": `Folder <b>${n}</b> is waiting for permission. <button class="linkish" data-f="reconnect">Reconnect</button>`,
+		on: `<span class="ok">✓</span> Also saved in the folder <b>${n}</b>. <button class="linkish" data-f="stop" title="Stop saving to the folder (its files stay there)">Stop</button>${folder.error ? `<br><span class="small">${esc(folder.error)}</span>` : ""}`,
+		error: `Couldn't use the folder <b>${n}</b>: ${esc(folder.error)} <button class="linkish" data-f="reconnect">Try again</button>`,
+	}[folder.state];
+}
+note.onclick = (e) => {
+	const a = (e.target as HTMLElement).dataset.f;
+	if (a === "choose") void folder.choose();
+	if (a === "reconnect") void folder.reconnect();
+	if (a === "stop") void folder.disconnect();
+};
+folder.onChange = showFolder;
+folder.onIncoming = (paths) => {
+	for (const p of paths) {
+		toPush.add(p);
+		if (!ws.has(p) && open.includes(p)) closeFile(p);
+		else if (ws.has(p) && !p.endsWith("/")) { editor.replace(p, ws.text(p)); editor2.replace(p, ws.text(p)); }
+	}
+	clearTimeout(pushTimer);
+	pushTimer = window.setTimeout(() => void push(), 250);
+	renderTree();
+};
+
 function push(): Promise<void> {
 	return serial(async () => {
 		if (!vm || !toPush.size) return;
@@ -371,6 +451,7 @@ function pull(): Promise<void> {
 				if (typeof cur === "string" && cur === value) continue;
 				await ws.write(p, value, "guest");
 				editor.replace(p, ws.text(p));
+				editor2.replace(p, ws.text(p));
 			}
 		}
 		for (const p of changed.filter((p) => p.endsWith("/") && !ws.has(p))) await ws.write(p, "", "guest");
@@ -599,7 +680,12 @@ open = (prefs.open ?? []).filter((p) => ws.has(p));
 const first = prefs.active && ws.has(prefs.active) ? prefs.active : open[0] ?? ws.paths().find((p) => p.endsWith(".py"));
 if (first) openFile(first);
 renderTree();
+showSplit();
+showFolder();
+void folder.restore().catch(() => {});
+// Ask the browser not to clear this site's storage when space runs low.
+void navigator.storage?.persist?.().catch(() => {});
 void boot();
 addEventListener("pagehide", flushEditor);
 
-(window as unknown as { ide: unknown }).ide = { ws, editor, terms, turtle, stepper, desktop, packages, run, stop, pull, get vm() { return vm; }, get running() { return running; } };
+(window as unknown as { ide: unknown }).ide = { ws, editor, editor2, folder, terms, turtle, stepper, desktop, packages, run, stop, pull, get vm() { return vm; }, get running() { return running; } };
